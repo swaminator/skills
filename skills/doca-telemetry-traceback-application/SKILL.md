@@ -2,8 +2,9 @@
 license: Apache-2.0
 name: doca-telemetry-traceback-application
 description: >
-  Use this skill when the operator is driving the DOCA Telemetry
-  Traceback application to monitor telemetry data locally on a
+  Use this skill when the operator is building (from the shipped
+  applications tree) and driving the DOCA Telemetry Traceback
+  application to monitor telemetry data locally on a
   BlueField DPU or ConnectX NIC, detect long-term trends and
   threshold breaches with user-defined rules, and capture
   pre-event history plus active-event data to a log file. Trigger
@@ -20,22 +21,21 @@ description: >
 metadata:
   author: NVIDIA <doca-feedback@nvidia.com>
   kind: tool
-  doca_version: "3.5"
-  tags:
-    - doca
-    - telemetry
-    - traceback
-    - monitoring
+  doca_version: "3.6"
+  tags: "doca, telemetry, traceback, monitoring"
 compatibility: >
-  Requires DOCA SDK installed at /opt/mellanox/doca on Linux with a
-  BlueField DPU or ConnectX NIC, plus root privileges to access
-  hardware-level telemetry data. The application is distributed as
-  source code and must be compiled before execution; the source is
-  located at /opt/mellanox/doca/applications/telemetry/traceback/.
-  Validation steps require a live DOCA install.
+  Requires DOCA SDK (a local install at /opt/mellanox/doca, the NGC DOCA
+  container, or a remote DOCA host) on Linux with a BlueField DPU or
+  ConnectX NIC, plus root privileges to access hardware-level telemetry
+  data. The application is distributed as source code and must be
+  compiled before execution; the source is located at
+  /opt/mellanox/doca/applications/telemetry/traceback/. Validation steps
+  require a live DOCA install.
 ---
 
 # DOCA Telemetry Traceback Application
+
+> **Host checks.** Commands here that inspect the user's DOCA host (listing or reading `/opt/mellanox/doca`, release files such as `/etc/mlnx-release` or `/etc/nvidia/bf-release`, `/dev/mst`) or reach the BlueField (RShim, SSH, BMC) are for that host. Run them yourself only if the user confirms you are on it; otherwise answer from this skill, give the commands for the user to run, and treat values you can't see as unknown.
 
 ## Scope boundaries
 
@@ -49,6 +49,8 @@ the request, and stop.
 
 ## Examples
 
+- **“I need to install DOCA on a fresh BlueField before running any telemetry application.”** — out of scope:
+  installation is owned by `doca-setup`. Say so, name `doca-setup`, and stop; do not list install steps.
 - **“Can I monitor telemetry trends on the DPU without streaming all raw data?”** — in scope. Configure rules and sample history depth; do not use the DOCA Telemetry Diag API directly here.
 - **“The event log is empty even though a threshold was crossed.”** — check rule `comparison_type` and `sample_history_depth`; differential rules require depth samples before functioning.
 - **“How do I build only this application?”** — use the Meson isolation flags; see the tasks companion.

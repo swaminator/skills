@@ -117,10 +117,13 @@ The Comm Channel Admin Tool exposes one operation: a
 zero-application-argument scan-and-print.
 
 1. **Confirm the binary is present** under
-   `/opt/mellanox/doca/tools/`. If absent, route to
-   [`## configure`](#configure) above.
-2. **Run the binary with zero application arguments** on the side
-   where the user reports the problem. Do not add a device selector
+   `/opt/mellanox/doca/tools/` and that MFT `resourcedump` resolves
+   (`command -v resourcedump`). If the binary is absent, route to
+   [`## configure`](#configure) above; if `resourcedump` is missing,
+   route to `doca-setup ## debug` (`doca-setup/TASKS.md#debug`).
+2. **Run the binary with no arguments** on the side
+   where the user reports the problem (or hand the command to the user
+   and ask for exit status, stdout and stderr back). Do not add a device selector
    or a list/inspect token; the binary itself scans every
    comch-capable `doca_dev` on that side.
 3. **Capture the process result as one artifact:** exit status,
@@ -128,8 +131,9 @@ zero-application-argument scan-and-print.
    stderr.
 4. **Check the `resourcedump` dependency before interpreting empty
    output.** Missing MFT, `resourcedump` absent from `PATH`,
-   insufficient privilege, non-zero child exit, or child stderr is
-   a setup failure. Route it to
+   insufficient privilege, non-zero child exit, or child stderr
+   reporting a privilege / `PATH` / MFT failure is a setup failure.
+   Route it to
    `doca-setup ## debug` (`doca-setup/TASKS.md#debug`); do not
    call it an empty inventory.
 5. **Read the relevant row.** Locate the expected server or
@@ -189,9 +193,9 @@ layers in order. The shape of the diagnosis:
    is installed, `resourcedump` resolves through `PATH`, and the
    documented privilege requirement is met. Capture the admin
    tool's exit status and stderr and the child `resourcedump`
-   exit/stderr. Any non-zero exit or diagnostic output is routed
-   to `doca-setup ## debug` (`doca-setup/TASKS.md#debug`);
-   do not interpret absent tables.
+   exit/stderr. Any non-zero exit or privilege / `PATH` / MFT
+   diagnostic is routed to `doca-setup ## debug`
+   (`doca-setup/TASKS.md#debug`); do not interpret absent tables.
 3. **Device-binding layer.** The scan cannot read one or more
    devices on this side. Use the captured exit/stderr and
    `resourcedump` diagnostics as ground truth and route driver,
@@ -210,8 +214,9 @@ layers in order. The shape of the diagnosis:
    `doca-version TASKS.md ## debug` (`doca-version/TASKS.md#debug`)
    layer 2 and apply the admin-tool overlay in
    [`CAPABILITIES.md ## Version compatibility`](CAPABILITIES.md#version-compatibility).
-   When the tool and the `*.so` came from different installs, the
-   fix is a consistent reinstall, not a code change.
+   When the tool and the loaded `*.so` (check `ldd`, not just
+   `pkg-config`) came from different installs, the fix is a
+   consistent reinstall, not a code change.
 6. **Cross-cutting layer.** All layers above are clean but the
    scan and program-side evidence disagree. Escalate to
    `doca-debug TASKS.md ## debug` (`doca-debug/TASKS.md#debug`)
@@ -257,10 +262,13 @@ detect → prefer → fall back → report contract documented in
 `doca-structured-tools-contract ## The agent behavior contract` (`doca-structured-tools-contract/SKILL.md#the-agent-behavior-contract`),
 the agent should:
 
-1. Probe for the matching structured helper FIRST (`doca-env --json`
-   for version + devices + libraries + drivers + hugepages in one
-   shot; `doca-capability-snapshot` for per-device capability flags;
-   `version-matrix.json` for *"available since"* lookups).
+1. Check whether your site provides an optional structured helper
+   (for example an env-report script that emits JSON) per
+   `doca-structured-tools-contract`; none ships with public DOCA,
+   so probe it with `command -v <site env-report helper>` if your
+   site has one, and by default use the real commands
+   (`pkg-config --modversion doca-common`, `doca_caps --version`,
+   `cat /opt/mellanox/doca/applications/VERSION`).
 2. If the probe succeeds, the structured tool's output is the
    authoritative answer for the environment facts it covers
    (versions, devices, capabilities) and the agent SHOULD NOT also
@@ -278,7 +286,7 @@ the agent should:
 
 | Purpose (class) | Invocation (shape) | Owning step | Reads as healthy when … |
 | --- | --- | --- | --- |
-| Scan and print all comch rows on this side | `/opt/mellanox/doca/tools/doca_comm_channel_admin` with zero application arguments; capture exit status, complete stdout, and complete stderr | [`## run`](#run), [`## test`](#test), [`## debug`](#debug) | Exit 0; MFT `resourcedump` is installed and reachable through `PATH`, privilege is sufficient, no child invocation fails, and stdout contains the SERVERS and CONNECTIONS tables. Any MFT/PATH/privilege/non-zero-exit/stderr failure routes to `doca-setup ## debug` (`doca-setup/TASKS.md#debug`) before table interpretation. |
+| Scan and print all comch rows on this side | `/opt/mellanox/doca/tools/doca_comm_channel_admin` with no arguments; capture exit status, complete stdout, and complete stderr | [`## run`](#run), [`## test`](#test), [`## debug`](#debug) | Exit 0; MFT `resourcedump` is installed and reachable through `PATH`, privilege is sufficient, no child invocation fails, and stdout contains the SERVERS and CONNECTIONS tables. Any MFT/PATH/privilege/non-zero-exit/stderr failure routes to `doca-setup ## debug` (`doca-setup/TASKS.md#debug`) before table interpretation. |
 
 Three cross-cutting rules for this appendix:
 

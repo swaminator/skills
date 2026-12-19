@@ -168,9 +168,15 @@ there; this skill does not duplicate it.
   version, and the relevant version anchor for an as-deployed
   Firefly is the container tag pulled, not `pkg-config --modversion`
   on the host. Always quote both versions when the user reports a
-  Firefly behavior; if they diverge, route to
+  Firefly behavior. A container tag that lags the host package is
+  **expected** and is not by itself a fault. The check that matters
+  is whether the running tag is the one the version-matched Firefly
+  guide / NGC resource (or the shipped `doca_firefly.yaml`) names for
+  the operator's DOCA release; route to
   `doca-version TASKS.md ## debug` (`doca-version/TASKS.md#debug`)
-  layer 2 before diagnosing the Firefly behavior itself.
+  layer 2 before diagnosing the Firefly behavior itself only when it
+  is not, or when the behavior disagrees with the guide page for the
+  running tag.
 - **Profile support is version-bound.** Profiles like SMPTE 2059-2 /
   G.8275.1 / G.8275.2 are jointly conditional on the Firefly
   container version and the BlueField OS / firmware version. When
@@ -182,11 +188,9 @@ there; this skill does not duplicate it.
   tag the operator is using. A mismatch between the docs version
   and the container tag is the canonical *"my config doesn't work
   even though it matches the docs"* failure mode.
-- **Take the YAML from the NGC Firefly resource.** The shared
-  `doca_container_configs` bundle from the Container Deployment Guide
-  has carried a stale Firefly YAML (image `1.5.0-doca2.9.0`); the NGC
-  Firefly resource carries the YAML for the current release. Check the
-  `image:` tag before deploying. PTP also depends on firmware
+- **Take the YAML from the NGC Firefly resource.** The NGC
+  Firefly resource carries the YAML for the current release. Check that
+  the YAML's `image:` tag matches your DOCA release before deploying. PTP also depends on firmware
   24.34.1002 or higher, `REAL_TIME_CLOCK_ENABLE`, OVS hardware offload
   with TX timestamping, and NTP disabled on the BlueField — see
   [TASKS.md ## configure](TASKS.md#configure) step 2.
@@ -234,8 +238,13 @@ question:
    (relative to its master) and frequency adjustment are the
    numeric proof that PTP is disciplining the clock. The PHC is a
    Linux-kernel PTP clock and is read with the standard upstream
-   PTP tooling (e.g. `pmc -u -b 0 'GET CURRENT_DATA_SET'`,
-   `phc_ctl /dev/ptpN get`); the agent should defer to upstream
+   PTP tooling (e.g. `pmc -u -b 0 'GET CURRENT_DATA_SET'` for the
+   offset from master, or the PTP daemon's own offset / frequency
+   log lines). Note that `phc_ctl /dev/ptpN get` only reads the PHC's
+   current time — useful to confirm the clock exists and ticks, but
+   **not** proof of discipline; read the frequency adjustment with
+   the form `phc_ctl --help` documents on the installed version, if
+   any. The agent should defer to upstream
    Linux PTP documentation for the exact invocation rather than
    memorize one.
 4. **Host-side follower status.** Whatever follower the host is
@@ -298,9 +307,13 @@ operational disciplines around the container itself.
 - **Smoke before scale.** Before pointing the time-sensitive
   consumer workload at the disciplined PHC, the agent must walk the
   user through a smoke: Firefly container running, PTP advanced to
-  `SLAVE` / `MASTER`, PHC offset within profile spec, host
-  follower's `chronyc tracking` / `pmc` status reporting *Reference
-  ID = PHC* and a tight offset. Only then layer the consumer
+  `SLAVE` / `MASTER` (boundary clock: every configured port in its
+  documented state; transparent clock: the guide's forwarding /
+  residence-time-correction condition instead), PHC offset within
+  profile spec, host follower's `chronyc tracking` / `pmc` status
+  reporting the PHC refclock as its reference (see
+  [TASKS.md ## run](TASKS.md#run) step 6 for how to recognize the
+  label) and a tight offset. Only then layer the consumer
   workload on top. A workload that comes up before the smoke passes
   silently uses a wrong time source, and the bisection across
   Firefly / host / workload is much harder.

@@ -10,15 +10,18 @@ Recommended for publication based on the completed evaluation evidence in this r
 
 - Skill: `doca-bare-metal-deployment`
 - Validation status: `passed`
-- Evaluation date: 2026-10-28
-- Evaluator version: `1.6.2`
-- Agents: Claude Code (`aws/anthropic/bedrock-claude-opus-5-5`), Codex (`openai/openai/gpt-6.1-sol`)
+- Evaluation date: 2026-12-08
+- Evaluator version: `1.6.15`
+- Agents: Codex (`openai/openai/gpt-6.1-sol`)
 - Tasks: 4 evaluation tasks (3 positive, 1 negative)
-- Dataset digest: `sha256:39e7c229748cb1f865ca636d41514792e647c3c5b0bd6c055f1811615a582b6a` (skill-evaluator-dataset-snapshot/1)
+- Dataset digest: `sha256:83d14dbd7be1104193e1cbce7e747d8f06ed1592251e8bb374f175188cb8e092` (skill-evaluator-dataset-snapshot/1)
 - Attempts per task: 1
 - Environment: `k8s-sandbox`
 - Tier 2 evidence: required for publication
 - Tier 3 evidence: required for publication
+- Tier 3 run ID: `20261208_082047_291_5b8e37701f4e`
+- Source digest: `sha256:b1121aeebd45f93418e38a37e2f63ff445ffdeace673a7329bd784ae9331da21` (skill-evaluator-source-tree/2)
+- To reproduce this CI attempt policy, pass `--n-attempts 1 --no-stop-on-pass` to override `evals/config.yml`.
 
 Each task attempt ran in its own isolated sandbox pod.
 
@@ -28,11 +31,11 @@ SkillSpector provider, model, analyzer revision, and determinism evidence retain
 
 | Skill | Provider | Adapter | Analyzer | Model | Revision | Determinism |
 | --- | --- | --- | --- | --- | --- | --- |
-| doca-bare-metal-deployment | nv_inference | openai | mcp_tool_poisoning | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-bare-metal-deployment | nv_inference | openai | semantic_developer_intent | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-bare-metal-deployment | nv_inference | openai | semantic_quality_policy | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-bare-metal-deployment | nv_inference | openai | semantic_security_discovery | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-bare-metal-deployment | nv_inference | openai | meta_analyzer | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
+| doca-bare-metal-deployment | not recorded | openai | mcp_tool_poisoning | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-bare-metal-deployment | not recorded | openai | semantic_developer_intent | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-bare-metal-deployment | not recorded | openai | semantic_quality_policy | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-bare-metal-deployment | not recorded | openai | semantic_security_discovery | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-bare-metal-deployment | not recorded | openai | meta_analyzer | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
 
 - Controls for `doca-bare-metal-deployment`: temperature=not set (source=provider_default, forwarded=no); seed=not set (source=unset, forwarded=no); reasoning_effort=not set (source=provider_default, forwarded=no)
 
@@ -48,14 +51,14 @@ The three-tier evaluation checks whether the skill:
 
 ## Results at a Glance
 
-| Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
-|---|---:|---:|
-| Overall | 94.5% — baseline ran, but no comparable score was available; uplift unavailable | 94.2% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 100.0% → 100.0% (±0.0 points) | 100.0% → 100.0% (±0.0 points) |
-| Correctness | 60.0% → 95.0% (+35.0 points) | 70.0% → 95.0% (+25.0 points) |
-| Discoverability | 100.0% — baseline ran, but no comparable score was available; uplift unavailable | 95.0% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 45.8% → 100.0% (+54.2 points) | 58.3% → 100.0% (+41.7 points) |
-| Efficiency | 77.4% — baseline ran, but no comparable score was available; uplift unavailable | 81.0% — baseline ran, but no comparable score was available; uplift unavailable |
+| Measure | Codex (Baseline → Skill Uplift) |
+|---|---:|
+| Overall | 85.7% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 100.0% → 100.0% (±0.0 points) |
+| Correctness | 95.0% → 100.0% (+5.0 points) |
+| Discoverability | 95.0% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 56.3% → 59.4% (+3.1 points) |
+| Efficiency | 74.3% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
@@ -69,10 +72,8 @@ Shared-source comparisons use the same signals and weights on both conditions. T
 
 | Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
 | --- | --- | --- | --- | --- |
-| claude-code | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| claude-code | Efficiency | Token-only comparison | 91.2% → 94.8% (+3.6 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 | codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| codex | Efficiency | Token-only comparison | 88.0% → 88.1% (+0.1 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| codex | Efficiency | Token-only comparison | 86.7% → 85.0% (-1.7 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ## Token Usage
 
@@ -80,17 +81,12 @@ Actual Tier 3 execution usage is reported for every observed agent/case pair and
 
 | Agent | Dataset case | With skill | Without skill | Delta | Change | Coverage |
 |---|---|---:|---:|---:|---:|---|
-| claude-code | All cases | 711,414 | 396,169 | +315,245 | +79.57% | skill 4/4; base 4/4 |
-| claude-code | doca-bare-metal-deployment.explicit-positive.v1 | 198,770 | 108,203 | +90,567 | +83.70% | skill 1/1; base 1/1 |
-| claude-code | doca-bare-metal-deployment.implicit-positive.v1 | 199,062 | 107,688 | +91,374 | +84.85% | skill 1/1; base 1/1 |
-| claude-code | doca-bare-metal-deployment.implicit-positive.v2 | 204,738 | 72,859 | +131,879 | +181.01% | skill 1/1; base 1/1 |
-| claude-code | doca-bare-metal-deployment.negative.v1 | 108,844 | 107,419 | +1,425 | +1.33% | skill 1/1; base 1/1 |
-| codex | All cases | 349,424 | 110,340 | +239,084 | +216.68% | skill 4/4; base 4/4 |
-| codex | doca-bare-metal-deployment.explicit-positive.v1 | 121,685 | 39,660 | +82,025 | +206.82% | skill 1/1; base 1/1 |
-| codex | doca-bare-metal-deployment.implicit-positive.v1 | 94,824 | 30,571 | +64,253 | +210.18% | skill 1/1; base 1/1 |
-| codex | doca-bare-metal-deployment.implicit-positive.v2 | 119,392 | 26,871 | +92,521 | +344.32% | skill 1/1; base 1/1 |
-| codex | doca-bare-metal-deployment.negative.v1 | 13,523 | 13,238 | +285 | +2.15% | skill 1/1; base 1/1 |
-| ALL AGENTS | Dataset aggregate | 1,060,838 | 506,509 | +554,329 | +109.44% | skill 8/8; base 8/8 |
+| codex | All cases | 355,938 | 136,416 | +219,522 | +160.92% | skill 4/4; base 4/4 |
+| codex | doca-bare-metal-deployment.explicit-positive.v1 | 103,772 | 39,776 | +63,996 | +160.89% | skill 1/1; base 1/1 |
+| codex | doca-bare-metal-deployment.implicit-positive.v1 | 105,756 | 30,784 | +74,972 | +243.54% | skill 1/1; base 1/1 |
+| codex | doca-bare-metal-deployment.implicit-positive.v2 | 98,691 | 26,648 | +72,043 | +270.35% | skill 1/1; base 1/1 |
+| codex | doca-bare-metal-deployment.negative.v1 | 47,719 | 39,208 | +8,511 | +21.71% | skill 1/1; base 1/1 |
+| ALL AGENTS | Dataset aggregate | 355,938 | 136,416 | +219,522 | +160.92% | skill 4/4; base 4/4 |
 
 Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. Change is `100 * (with - without) / without`; negative means fewer tokens. N/A comparisons include their reason in the coverage column; coverage is never estimated.
 
@@ -98,9 +94,9 @@ Prompt tokens include cached reads, so total tokens are `prompt + completion` (c
 
 | Tier | Purpose | Status | Evidence |
 |---|---|---|---|
-| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 12 finding(s) |
+| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 16 finding(s) |
 | Tier 2 | Semantic deduplication | **PASSED WITH OBSERVATIONS** | 2 validator(s); 1 finding(s) |
-| Tier 3 | Live agent evaluation | **PASS** | 2 agent(s); 4 task(s) |
+| Tier 3 | Live agent evaluation | **PASS** | 1 agent(s); 4 task(s) |
 
 ## Findings and Observations
 
@@ -108,16 +104,16 @@ Prompt tokens include cached reads, so total tokens are `prompt + completion` (c
 <summary>Show detailed findings and successful checks</summary>
 
 - **HIGH** DUPLICATE/duplicate: Duplicate content found across CAPABILITIES.md and TASKS.md:
-  "## Error taxonomy" in CAPABILITIES.md (lines 395-497)
-  vs "## debug" in TASKS.md (lines 431-523) (`CAPABILITIES.md:395`)
+  "## Error taxonomy" in CAPABILITIES.md (lines 391-494)
+  vs "## debug" in TASKS.md (lines 446-538) (`CAPABILITIES.md:391`)
 - **MEDIUM** QUALITY/quality_efficiency: Deeply nested references in details.md (`skills/doca-bare-metal-deployment/SKILL.md`)
 - **MEDIUM** SCHEMA/metadata_key_style: Metadata key 'doca_version' is not kebab-case (`skills/doca-bare-metal-deployment/SKILL.md`)
+- **MEDIUM** SECURITY/Session Persistence (RA2): Rogue Agent: systemd keeps restarting it\", reports \"no matching device on the BF\", or the BlueField itself is unhealthy: \"bfb-install (`SKILL.md:4`)
 - **MEDIUM** SECURITY/External Transmission (E1): Data Exfiltration: curl to it is hitting the
       host, not the BlueField. The agent ALWAYS runs
       `ip route get` before trusting `ping` for TMFIFO recovery,
-      and accepts either `tmfifo_net0` or `tm-br` as the (`TASKS.md:700`)
-- **LOW** QUALITY/quality_discoverability: Description very long (961 chars, recommend 50-150) (`skills/doca-bare-metal-deployment/SKILL.md`)
-- 8 additional finding(s) are available in the full evaluation artifacts.
+      and accepts either `tmfifo_net0` or `tm-br` as the (`TASKS.md:721`)
+- 12 additional finding(s) are available in the full evaluation artifacts.
 
 </details>
 

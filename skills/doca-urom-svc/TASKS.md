@@ -1,7 +1,10 @@
 # DOCA UROM Service — Tasks
 
 **Where to start:** The order is `configure → build → modify →
-run → test → debug`. The `## test` verb is an iterative loop,
+run → test → debug`. After `## modify` changes source, rerun `## build` before `## run`. `## run` deploys the service and ends with
+the single-operation smoke (`## test` step 1); the remaining
+`## test` steps then run before any production traffic, which is
+the hand-off back to `## run`. The `## test` verb is an iterative loop,
 not a one-shot pass — see the eval-loop overlay in `## test`
 below. For the DOCA UROM Service, `build` and `modify` are
 about *deployment configuration* (container image selection,
@@ -54,8 +57,10 @@ substrate before the container starts.
    that host library version. If the user does not know which
    tag to deploy, the right answer is to look it up in the
    live public DOCA UROM Service Guide whose version matches
-   the host library — NOT to memorize a tag. Route any
-   version-mismatch ambiguity to
+   the host library — NOT to memorize a tag. If neither the
+   Compatibility Policy nor that guide can be reached, stop and
+   report the pairing as unverified; do not deploy on a guessed tag.
+   Route any version-mismatch ambiguity to
    `doca-version/SKILL.md`.
 4. **Confirm the underlying RDMA transport substrate.** This
    service consumes the BlueField's `doca-rdma` substrate to
@@ -79,10 +84,17 @@ substrate before the container starts.
     - **UCX-component / collective surface** — which
       components and collective primitives this service
       instance exposes for host offload. Cap-bound to the
-      BlueField generation; cross-check against what the
-      host's `doca_urom_cap_*` query (per
+      BlueField generation. At configure time the service is
+      not running yet, so the live
+      `doca_urom_service_get_plugins_list` query (UROM has no cap family;
+      the plugins list is the capability surface; per
       `doca-urom CAPABILITIES.md ## Capabilities and modes` (`doca-urom/CAPABILITIES.md#capabilities-and-modes`))
-      believes is supported.
+      cannot be run here. Instead, cross-check against the
+      plugin families the host workload will **request** (from
+      the host-side `doca-urom` integration and the plugin
+      files you will place in the mounted `plugins/` directory)
+      and the version-matched guide; the live query is the
+      post-start check in [`## test`](#test) step 2.
     - **Enqueue queue depth** — sized to the cluster's
       intended in-flight depth per host. Undersized queues
       generate `DOCA_ERROR_AGAIN` at the host; oversized
@@ -105,6 +117,10 @@ substrate before the container starts.
    UCX-component / collective surface and queue depth. Quote
    flags from the live guide / the daemon's `--help`, do NOT
    infer them from generic UCX or container-runtime knowledge.
+   If the version-matched public DOCA UROM Service Guide cannot be
+   reached (and the daemon's `--help` is not available), stop and
+   report the configuration as unverifiable; do not proceed with
+   guessed flags or tags.
    `doca_urom.yaml` mounts only the `plugins/` directory and
    the log directory — there is no service config file to
    author or place on the filesystem.
@@ -179,7 +195,10 @@ pinning re-checked on every modification.
 1. **Start from the documented recipe.** Identify the public
    DOCA UROM Service Guide's recipe that matches the user's
    target BlueField generation and intended offload surface.
-   Quote it; do not author a new one from scratch.
+   Quote it; do not author a new one from scratch. If that
+   version-matched guide cannot be reached, stop and report the
+   modification as unverifiable; do not proceed with guessed flags
+   or tags.
 2. **Diff against the user's environment.** Note the specific
    substitutions the user must make: container image tag
    (always derived from the paired host library version per
@@ -207,7 +226,10 @@ pinning re-checked on every modification.
    removes a host endpoint paired against a different host
    library version, must also re-check the host-library +
    service-version pair against the DOCA Compatibility
-   Policy. A modify that lands a new container tag without
+   Policy. If neither the Compatibility Policy nor the
+   version-matched UROM Service Guide can be reached, stop and
+   report the pairing as unverified (same rule as
+   [`## configure`](#configure) step 3); do not land the change. A modify that lands a new container tag without
    re-running the version-pair check is the canonical source
    of layer-4 subtle failures.
 6. **Re-validate against the host fleet.** A service config
@@ -233,7 +255,13 @@ BEFORE layering any HPC workload on top.
 1. **Pull the service container image from NGC** at the tag
    the public DOCA UROM Service Guide names for the
    operator's DOCA release AND host library version pair.
-   Quote the tag from the live guide; do NOT memorize or
+   Order of resolution (no circularity): first take the host
+   `doca-urom` version captured in [`## configure`](#configure)
+   step 3 (`pkg-config --modversion doca-urom` on the paired
+   hosts), then find the compatible service release in the DOCA
+   Compatibility Policy, then open the public DOCA UROM Service
+   Guide for that release (via `doca-public-knowledge-map`) and
+   quote the tag from there; do NOT memorize or
    invent the tag. A wrong tag is the canonical source of
    layer-1 (container runtime) and layer-4 (paired-version
    mismatch) errors simultaneously.
@@ -301,6 +329,26 @@ substrate change) re-opens the smoke sweep. Skipping the
 re-run after a mutation is the failure mode this loop
 replaces.
 
+**Loop bound.** At most **3** sweeps per test session, with
+exactly one mutation between consecutive sweeps. A sweep made
+*no progress* when the first failing step, the error / status
+class seen at the host (e.g. `DOCA_ERROR_AGAIN`, missing
+completion, readback mismatch), and the service-side log
+symptom are the same as in the previous sweep — ignore
+timestamps and counters that naturally vary. Two consecutive
+no-progress sweeps, or a third non-green sweep, end the loop:
+stop mutating, roll back to the last known-good config, and
+escalate to the operator (or `doca-debug`) with the capability
+snapshot from step 4, the container logs, and the host-side
+error output. Before the first mutation, capture a baseline (the
+step 4 capability snapshot, or as much of it as is reachable) so the
+rollback target is explicit. If no known-good configuration exists
+(initial deployment that never went green), there is nothing to roll
+back to: stop mutating, preserve the current config and all evidence
+(container logs, host-side errors, capability snapshot), place the
+deployment in a safe contained state (stop the service container and
+remove any unintended Comch pairings), and escalate.
+
 The eval-loop overlay (rows apply to every service deployment,
 not just one BlueField generation):
 
@@ -308,7 +356,7 @@ not just one BlueField generation):
 | --- | --- | --- |
 | 1 → 3 → 1 | Step 3 (cluster-pattern check) often reveals an as-deployed gap in queue sizing or in the exposed UCX-component / collective surface; loop back to step 1 | [`## test`](#test) step 3 |
 | 1 → ## debug | When the single-host smoke (step 1) does NOT see the service receive the enqueue, the deployment is non-functional — escalate to `## debug` immediately, do not run later steps | [`## debug`](#debug) |
-| 2 → ## configure → 2 | When the cap-query disagreement smoke (step 2) shows the host's `doca_urom_cap_*` and the service's exposed surface don't match, the service config is wrong — loop back to `## configure` step 5 and re-run | [`## configure`](#configure) |
+| 2 → ## configure → 2 | When the cap-query agreement smoke (step 2) shows a host-needed family missing from the service's exposed surface (the ⊆ rule in step 2), the service config is wrong — loop back to `## configure` step 5 and re-run | [`## configure`](#configure) |
 | 1..4 → ## run | Each loop iteration ends with a smoke; if all four pass, hand off to live `## run` traffic | [`## run`](#run) |
 
 The agent's rule: every mutation re-opens the sweep. A
@@ -319,31 +367,53 @@ prevent.
 1. **Single-host single-operation smoke.** From ONE paired
    host, after the host's `doca_ctx_start` has succeeded
    against this BlueField, enqueue ONE put (a small payload
-   into a peer's exported memory) and observe: (a) the
+   with a known, non-trivial byte pattern into a peer's
+   exported memory) and observe: (a) the
    service-side logs show the enqueue was received; (b) the
-   host-side progress engine fires the completion. This is
+   host-side progress engine fires the completion; (c) the
+   payload actually landed — read the same region back (a get
+   into a separate, zero-filled local buffer, or the peer's own
+   read of its exported region) and byte-compare it with the
+   pattern sent. A completion without a matching readback is
+   not green: it points to an addressing / memory-registration
+   problem (layer 3) rather than a working offload. This is
    the cheapest place to identify layer-1 / layer-2 / layer-3
    / layer-4 gaps per
    [`CAPABILITIES.md ## Error taxonomy`](CAPABILITIES.md#error-taxonomy)
    before any HPC stack effort is wasted.
 2. **Cap-query agreement smoke.** From a paired host, run the
-   matching `doca_urom_cap_*` queries against the active
-   `doca_devinfo` (per
+   `doca_urom_service_get_plugins_list` query against a started
+   Service (per
    `doca-urom ## configure` (`doca-urom/TASKS.md#configure`)
-   step 4) and confirm the operation families / collective
-   variants the host says are supported are the same set the
-   service exposed in its config. A disagreement here means
-   either the service is exposing more than the host library
-   knows how to use, or the service is exposing less than the
-   host library expects — either way, layer-2 or layer-4
-   debugging starts here.
-3. **Cluster-pattern smoke.** With 2 paired hosts on the
-   service, exercise a small batch (e.g. a few hundred puts
-   across two nodes) AND a small collective (e.g. a small
-   all-reduce across the same two nodes). Confirms the
-   service's queue depth supports the in-flight pattern AND
-   that the service's exposed collective surface actually
-   executes end-to-end. A service that passes step 1 but
+   step 4) and apply the **agreement rule** (the single rule
+   this skill uses everywhere): every operation family /
+   collective variant the host workload needs must appear in
+   the service's exposed surface — **host-needed ⊆
+   service-exposed**. Equality is not required. A family the
+   host needs but the service does not expose is a failure
+   (layer 2 or layer 4 debugging starts here). A family the
+   service exposes that no host uses is not a failure, but
+   record it and consider trimming it (a smaller exposed surface
+   is a smaller blast radius, in the spirit of the least-privilege
+   rules in
+   [`CAPABILITIES.md ## Safety policy`](CAPABILITIES.md#safety-policy)).
+3. **Cluster-pattern smoke.** Confirm execution context per the
+   *Host checks* note in `SKILL.md`: run the sample build and launch
+   commands yourself only if the user confirms you are on the
+   BlueField / paired host; otherwise give the commands for the user
+   to run and treat values you cannot see as unknown. Use the shipped samples, not
+   ad-hoc test code: build `urom_multi_workers_bootstrap` and
+   `urom_ping_pong` from `/opt/mellanox/doca/samples/doca_urom/`
+   (`meson /tmp/build && ninja -C /tmp/build`, per the samples
+   `README.md`), run the bootstrap sample against the service to
+   confirm several workers start, then run the built ping-pong binary from `/tmp/build/`
+   with `-d <IB device>` under the Open MPI launcher across two
+   processes (on the two paired hosts when the cluster has them).
+   Confirms the service's queue depth supports the in-flight pattern
+   and that worker-to-worker traffic executes end-to-end. DOCA ships
+   no collective (all-reduce) sample: a collective smoke runs through
+   the user's own UCC / upstream HPC stack, never through collective
+   code written from memory. A service that passes step 1 but
    fails step 3 most often has a queue-depth (layer 2) or
    collective-variant (layer 4) gap.
 4. **Capability snapshot.** Save the *as-deployed* answer to:
@@ -409,7 +479,7 @@ layer the operator must touch.
    layers 5-7 for substrate-layer diagnosis. **Do NOT try to
    fix this from service config; it is a substrate property,
    not a service knob.**
-4. **Paired-version mismatch layer.** Host's `doca_urom_cap_*`
+4. **Paired-version mismatch layer.** The host's plugins list
    claims an operation family / collective is supported, but
    runtime enqueue returns `DOCA_ERROR_NOT_SUPPORTED` (despite
    a healthy container). Resolution:
@@ -456,10 +526,13 @@ detect → prefer → fall back → report contract documented in
 `doca-structured-tools-contract ## The agent behavior contract` (`doca-structured-tools-contract/SKILL.md#the-agent-behavior-contract`),
 the agent should:
 
-1. Probe for the matching structured helper FIRST (`doca-env --json`
-   for version + devices + libraries + drivers + hugepages in
-   one shot on the BlueField; the BlueField container manager's
-   structured status output when available).
+1. Check whether your site provides an optional structured helper
+   (for example an env-report script that emits JSON) per
+   `doca-structured-tools-contract`; none ships with public DOCA,
+   so probe it with `command -v <site env-report helper>` if your
+   site has one, and by default use the real commands
+   (`pkg-config --modversion doca-common`, `doca_caps --version`,
+   `cat /opt/mellanox/doca/applications/VERSION`).
 2. If the probe succeeds, the structured tool's output is the
    authoritative answer and the agent SHOULD NOT also run the
    manual command in the row below. Report *"using structured
@@ -475,13 +548,13 @@ the agent should:
 | Purpose | Command (class shape) | Owning step | Reads as healthy when … |
 | --- | --- | --- | --- |
 | Container lifecycle | The BlueField container manager's start / stop / status command for the service container, per the public Container Deployment Guide | [`## run`](#run) | Container `running`, restart count stable. |
-| Container logs | The BlueField container manager's log-stream command for the service container | [`## debug`](#debug) layers 1-2 + 4 | Service-ready line on startup; no queue-saturation / handler-stuck lines repeating; no paired-version warnings. |
+| Container logs | The BlueField container manager's log-stream command for the service container | [`## debug`](#debug) layers 1-2 + 4 | The readiness signal the version-matched guide documents (quote it from the guide; do not assert an exact log string — if the live guide is unreachable, use a locally saved copy of the same guide version matching the container tag and say so in the answer, otherwise report readiness as unverified); no queue-saturation / handler-stuck lines repeating; no paired-version warnings. |
 | Container tag in use | The BlueField container manager's image-inspect command for the running service container | [`## run`](#run) step 1; [`## debug`](#debug) layer 4 | Tag matches what the public DOCA UROM Service Guide names for the paired host library version. |
 | Host-library version (on paired host) | `pkg-config --modversion doca-urom` on the host | [`## configure`](#configure) step 3; [`## debug`](#debug) layer 4 | A semver string the DOCA Compatibility Policy lists as compatible with this service's container tag. |
 | BlueField DOCA version | `doca_caps --version` on the BlueField | [`## configure`](#configure) step 2; [`## debug`](#debug) layer 4 | A semver string matching the BlueField's `pkg-config --modversion doca-common`; disagreement = partial install per `doca-version/SKILL.md`. |
-| Host-side cap-query agreement | A `doca_urom_cap_*` query from a paired host against the active `doca_devinfo`, then compare to the service's exposed surface | [`## test`](#test) step 2; [`## debug`](#debug) layer 4 | The host's cap-query result is a subset of (or equal to) the service's exposed UCX-component / collective surface. |
+| Host-side cap-query agreement | A `doca_urom_service_get_plugins_list` query from a paired host against a started Service, then compare to the service's exposed surface | [`## test`](#test) step 2; [`## debug`](#debug) layer 4 | Host-needed families ⊆ service-exposed UCX-component / collective surface, per the agreement rule in [`## test`](#test) step 2. |
 | Substrate port check | `ibv_devinfo` (sudo) for the BlueField port the service is using; OR the substrate-side checks from `doca-rdma TASKS.md ## debug` (`doca-rdma/TASKS.md#debug`) | [`## configure`](#configure) step 4; [`## debug`](#debug) layer 3 | `PORT_ACTIVE` with a sane MTU; substrate counters not error-spiking. |
-| Single-operation smoke | A single put or get from one paired host through `doca-urom` to a peer, with the service's logs observed in parallel | [`## run`](#run) step 6; [`## test`](#test) step 1 | Service logs show the enqueue received; host's progress engine fires the completion. |
+| Single-operation smoke | A single put or get from one paired host through `doca-urom` to a peer, with the service's logs observed in parallel | [`## run`](#run) step 6; [`## test`](#test) step 1 | Service logs show the enqueue received; host's progress engine fires the completion (log wording from the version-matched guide; same unreachable-guide fallback as the *Container logs* row). |
 
 Three cross-cutting rules for this appendix:
 
@@ -493,9 +566,14 @@ Three cross-cutting rules for this appendix:
   most common hallucination failure for this skill.
 - **Container before service before paired host.** When
   triaging, confirm the container layer (running, not
-  restart-looping, image tag correct) before reading any
-  service log, and confirm the   service-side state before
-  blaming the paired host. A non-running container makes
+  restart-looping, image tag correct) before *interpreting*
+  service-level log lines, and confirm the service-side state
+  before blaming the paired host. Reading the logs of a
+  container that exited or is restart-looping (the container
+  manager's log command against the exited instance, after
+  listing all containers including exited ones, e.g.
+  `crictl ps -a` then `crictl logs <id>`) is allowed and is the
+  primary read-only evidence for layer 1 itself. A non-running container makes
   every service-layer command meaningless; a broken DOCA Comch
   pairing / RDMA-permission problem makes every host-side debug
   session a wild-goose chase.
@@ -561,8 +639,10 @@ Three cross-cutting rules for this appendix:
   whenever a change on one side affects the other.
 - Path-selection is mandatory up front. This service is the
   wrong answer when the host fleet does not use `doca-urom`,
-  when the HPC stack is neither MPI nor UCX, or when the
-  BlueField generation cannot support the intended offload.
+  when the HPC stack is neither MPI nor UCX *and* does not
+  enqueue through `doca-urom` (a custom stack built on
+  `doca-urom` qualifies), or when the BlueField generation
+  cannot support the intended offload.
 - Smoke before scale. Every workload (full collectives,
   dense MPI patterns) goes after the single-operation smoke
   and the cap-query agreement smoke pass, never before.

@@ -20,11 +20,8 @@ description: >
 metadata:
   author: NVIDIA <doca-feedback@nvidia.com>
   kind: library
-  doca_version: "3.5"
-  tags:
-    - doca
-    - container
-    - deployment
+  doca_version: "3.6"
+  tags: "doca, container, deployment"
 compatibility: >
   No DOCA install required to read this skill (it is an overlay loaded
   against any DOCA artifact skill); the validation steps within DO
@@ -32,6 +29,8 @@ compatibility: >
 ---
 
 # DOCA container deployment
+
+> **Host checks.** Commands here that inspect the user's DOCA host (listing or reading `/opt/mellanox/doca`, release files such as `/etc/mlnx-release` or `/etc/nvidia/bf-release`, `/dev/mst`) or reach the BlueField (RShim, SSH, BMC) are for that host. Run them yourself only if the user confirms you are on it; otherwise answer from this skill, give the commands for the user to run, and treat values you can't see as unknown.
 
 ## Examples
 
@@ -46,8 +45,14 @@ compatibility: >
 
 Follow Loading order below. Open the tasks companion for
 configure / run / debug. Open the capabilities companion for
-the kubelet-standalone contract. Do not open every companion
-file.
+the kubelet-standalone contract. Open both when a workflow step
+depends on a contract rule; otherwise open only the one the
+question needs. Steps that depend on the kubelet-standalone contract
+(open the capabilities companion too): `## debug` layer 4
+(restart-loop stop mechanics in `## Safety policy`), `## run` step 3
+(kubelet status surface), `## test` step 2 (destructive-smoke
+reconcile semantics), and `## modify` step 6 (staging outside the
+watched directory). All other steps need only the tasks companion.
 
 **Where to start:** This skill is for *operating* the cross-cutting
 DOCA container-deployment runtime — the shared pattern every DOCA

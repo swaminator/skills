@@ -21,15 +21,12 @@ description: >
 metadata:
   author: NVIDIA <doca-feedback@nvidia.com>
   kind: library
-  doca_version: "3.5"
-  tags:
-    - doca
-    - mgmt
-    - firmware
+  doca_version: "3.6"
+  tags: "doca, mgmt, firmware"
 compatibility: >
   Requires DOCA SDK installed at /opt/mellanox/doca on Linux (Ubuntu
   22.04/24.04 or RHEL/SLES) with a BlueField DPU or ConnectX NIC
-  attached. Reads the user's local install via `pkg-config doca-mgmt` +
+  attached. On the user's DOCA host, reads the user's local install via `pkg-config doca-mgmt` +
   `doca-common` and inspects
   /opt/mellanox/doca/{lib,include,samples,applications}; runtime
   operations require root (or device-admin cap_*) and an /dev/fwctl*
@@ -38,6 +35,8 @@ compatibility: >
 ---
 
 # DOCA Management
+
+> **Host checks.** Commands here that inspect the user's DOCA host (listing or reading `/opt/mellanox/doca`, release files such as `/etc/mlnx-release` or `/etc/nvidia/bf-release`, `/dev/mst`) or reach the BlueField (RShim, SSH, BMC) are for that host. Run them yourself only if the user confirms you are on it; otherwise answer from this skill, give the commands for the user to run, and treat values you can't see as unknown.
 
 ## Examples
 
@@ -48,12 +47,28 @@ compatibility: >
   narrowest correct scope (CONFIGURATION, DEBUG_READ_ONLY, DEBUG_WRITE,
   DEBUG_WRITE_FULL). fwctl or permission failures surface as
   `DOCA_ERROR_OPERATING_SYSTEM` instead.
+- **"Change device state safely."** Gate every sub-domain on its capability
+  first: `doca_mgmt_cap_icm_quota_is_supported` for icm-quota,
+  `doca_mgmt_cap_diagnostics_data_multi_domain_is_supported` for multi-domain
+  diagnostics, attempt-and-handle `DOCA_ERROR_NOT_SUPPORTED` for caps-general
+  and cc-global-status. Prefer the dedicated wrapper (data-direct:
+  `doca_mgmt_device_caps_general_set_data_direct`) over `doca_mgmt_raw_cmd`;
+  when raw is needed, pick the narrowest `DOCA_MGMT_CMD_SCOPE_*`
+  (`_CONFIGURATION`, `_DEBUG_READ_ONLY`, `_DEBUG_WRITE`, `_DEBUG_WRITE_FULL`).
+  Every doca-mgmt write is a hardware-state change: cite `doca-hardware-safety`
+  as the policy that owns it (pre-flight inventory, out-of-band access for
+  link-breaking changes, maintenance window, replica first, documented
+  rollback, observability before workload; no documented rollback means
+  refuse) and apply it before the write.
 
 ## Instructions
 
 Follow Loading order below. Open the tasks companion for configure /
 raw-cmd / debug. Open the capabilities companion for scopes and
-device caps. Do not open every companion file.
+device caps.
+Open only the companion the question needs; open both when the question
+spans capabilities and a workflow (for example "is X supported, and how
+do I build it").
 
 **Where to start:** This skill assumes DOCA is already installed
 and the user is doing **hands-on management-plane work** against
@@ -72,7 +87,8 @@ If the user has not installed DOCA yet, route to
 **How to use this skill.** Read this file, then search the companion file
 for the `## <name>` heading the question needs and read that whole section.
 Answer completely from it, quoting only its symbols and commands. Do not
-browse docs; use the entry points in `doca-public-knowledge-map`. Give
+search the web for docs; open guide pages only through the entry points in
+`doca-public-knowledge-map`. Give
 environment checks as commands for the user's DOCA host. Any change to
 device state also follows `doca-hardware-safety`: say so and cite it. For
 out-of-scope requests, name the skill that owns them and stop.
@@ -89,45 +105,41 @@ single instance.
   fleet inventory tool — do I use doca-mgmt to query each
   BlueField's data-direct capability, or doca-telemetry, or
   doca_caps?"*. Answered by the *management-plane vs
-  observability-plane vs read-only-CLI* selection rule in
-  ## Capabilities and modes
+  observability-plane vs read-only-CLI* selection rule in ## Capabilities and modes
   surface-selection table.
 - **"How do I stand up a management context on a device (and a
   representor)?"** — worked example: *"open a `doca_mgmt_dev_ctx`
   on the device, then a `doca_mgmt_dev_rep_ctx` on a specific
   VF representor for caps-general programming"*. Answered by
-  the management-context lifecycle in
-  ## Capabilities and modes
-  + the configure walk in
-  ## configure.
+  the management-context lifecycle in ## Capabilities and modes
+  + the configure walk in ## configure.
 - **"How do I query a device capability — say, whether it
   supports data-direct?"** — worked example: *"create a
   caps-general handle, call `doca_mgmt_device_caps_general_get`
   on the representor context, read the data-direct flag"*.
-  Answered by the capability-query pattern in
-  ## Capabilities and modes
+  Answered by the capability-query pattern in ## Capabilities and modes
   + the test step in ## test.
 - **"How do I modify a device-level feature flag safely?"** —
   worked example: *"toggle `data_direct` on a representor;
-  capture pre-state, write, verify, prepare rollback"*.
-  Answered by the apply-with-rollback workflow in
-  ## modify layered on the
-  bundle-wide hardware-safety meta-policy referenced from
-  ## Safety policy.
+  capture pre-state, write, verify, prepare rollback"*. The rollback
+  answer always names its owner and gates: `doca-hardware-safety` owns
+  it, so state the maintenance window, the out-of-band access path if the
+  change can break the link, the captured pre-state as the rollback
+  target, and that no documented rollback means no write.
+  Answered by the apply-with-rollback workflow in ## modify layered on the
+  bundle-wide hardware-safety meta-policy referenced from ## Safety policy.
 - **"What does the `doca_mgmt_raw_cmd` scope mean and which
   scope should I use?"** — worked example: *"I have a vendor-
   documented opcode for a `DEBUG_READ_ONLY` query — what scope
   does that need and what is the blast radius?"*. Answered by
-  the command-scope ladder in
-  ## Capabilities and modes
+  the command-scope ladder in ## Capabilities and modes
   + the raw-command verb in ## use.
 - **"What does this `DOCA_ERROR_*` from a `doca_mgmt_*` call
   mean and which layer caused it?"** — worked example:
   *"`DOCA_ERROR_IO_FAILED` from `doca_mgmt_raw_cmd`"*.
   Answered by the mgmt overlay on the cross-library taxonomy
   in ## Error taxonomy
-  + the layered ladder in
-  ## debug that escalates to
+  + the layered ladder in ## debug that escalates to
   `doca-debug/SKILL.md` and to
   `doca-hardware-safety/SKILL.md`
   when the cause is a device-state change.

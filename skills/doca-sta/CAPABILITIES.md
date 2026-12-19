@@ -91,6 +91,11 @@ the cap check.** Run `doca_sta_cap_is_supported` against the
 active `doca_devinfo`; quote the queried result. Do not assume
 from the docs page.
 
+**Scheduling mode.** The `DOCA_STA_*` scheduling-mode family in
+`doca_sta.h` now includes an EU scheduler mode. Developers can
+select the EU scheduler through that family; guidance that only
+the previously documented modes exist is incomplete.
+
 **NVMe queue-pair shape.** Each NVMe-oF *connection* (initiator
 ↔ target pair) carries:
 
@@ -168,6 +173,12 @@ there; this skill does not duplicate it.
   partial-install hazard. Route to
   `doca-rdma CAPABILITIES.md ## Version compatibility` (`doca-rdma/CAPABILITIES.md#version-compatibility`)
   for the RDMA-side overlay.
+- **DOCA 3.6 public API addition.** The `DOCA_STA_*` family gained
+  a new EU scheduler constant in the public DOCA STA header.
+  Developers targeting DOCA 3.6 can use it; code that references
+  it must be compiled against the DOCA 3.6 header set and must
+  not be built against older DOCA headers. Check the public DOCA
+  STA header for the exact spelling and semantics.
 
 ## Error taxonomy
 
@@ -180,7 +191,7 @@ response.
 
 | Error | DOCA STA context where it shows up | STA-specific cause |
 | --- | --- | --- |
-| `DOCA_ERROR_BAD_STATE` | Any call after `doca_ctx_stop()` or before `doca_ctx_start()`; submitting an I/O on a queue pair that has not completed the NVMe-oF Connect handshake; reconfiguring subsystems / backends after start | Lifecycle violation on either the `doca_sta` context itself or the per-connection queue-pair state machine. Walk the call sequence against the universal lifecycle in `doca-programming-guide CAPABILITIES.md ## Capabilities and modes` (`doca-programming-guide/CAPABILITIES.md#capabilities-and-modes`); the most common case is submitting before the queue-pair reports CONNECTED. |
+| `DOCA_ERROR_BAD_STATE` | A lifecycle-restricted call (I/O submission, completion handling, other runtime calls) after `doca_ctx_stop()` or before `doca_ctx_start()` — `doca_sta_set_*` configuration and subsystem / namespace / backend definition are *required* before start, not invalid; submitting an I/O on a queue pair that has not completed the NVMe-oF Connect handshake; reconfiguring subsystems / backends after start | Lifecycle violation on either the `doca_sta` context itself or the per-connection queue-pair state machine. Walk the call sequence against the universal lifecycle in `doca-programming-guide CAPABILITIES.md ## Capabilities and modes` (`doca-programming-guide/CAPABILITIES.md#capabilities-and-modes`); the most common case is submitting before the queue-pair reports CONNECTED. |
 | `DOCA_ERROR_NOT_SUPPORTED` | Opening / using a device that does not pass `doca_sta_cap_is_supported`; a logical block size the device does not support; oversized queue count or depth | Re-run `doca_sta_cap_is_supported` against the active `doca_devinfo` (the device gate) and the matching `doca_sta_get_max_*` query (the sizing gate); if the device is unsupported or a getter returns a smaller bound, that is the answer — the user's device or DOCA version does not support the request. |
 | `DOCA_ERROR_INVALID_VALUE` | `doca_sta_set_*` with a queue depth or count outside the `doca_sta_get_max_*` bound; a namespace block size rejected by `doca_sta_is_logical_block_size_supported()` | The fix is to re-read the relevant `doca_sta_get_max_*` value, lower the requested value, and re-run configure. Quote the queried value, not a value the user remembered. |
 | `DOCA_ERROR_AGAIN` | I/O submission on a per-queue path when the in-flight budget is full | The I/O queue is full. This is *not* a hardware error; the program must drain completions via `doca_pe_progress()` before re-submitting, or raise the queue depth within the `doca_sta_get_max_io_queue_size` bound. Same as the cross-library *"would-block, retry after progress"* pattern. |
