@@ -1,22 +1,22 @@
 ## Description: <br>
-Used for extracting selected metadata from one DICOM file and flagging standard-tag PHI presence. Not for anonymization or clinical use. <br>
+Extracts selected header metadata from one DICOM file without reading pixel data and emits JSON reporting which standard PHI tags are populated, without providing anonymization or clinical interpretation. <br>
 
-This skill is ready for commercial/non-commercial use. <br>
+This skill is for demonstration purposes and not for production usage. <br>
 
 ## Owner
 NVIDIA <br>
 
 ### License/Terms of Use: <br>
-Apache 2.0 <br>
+CC-BY-4.0 AND Apache 2.0 <br>
 ## Use Case: <br>
-Developers and engineers use this skill to extract selected DICOM metadata and flag standard-tag PHI presence before sharing or processing medical imaging files externally. <br>
+Developers and engineers use this smallest end-to-end Medical AI Skills example to extract literal DICOM header metadata and flag populated tags in a limited standard PHI-tag subset. It is not for anonymization, private-tag review, pixel PHI detection, clinical deployment, regulatory de-identification, autonomous diagnosis, or patient-facing use. <br>
 
 ### Deployment Geography for Use: <br>
 Global <br>
 
 ## Requirements / Dependencies: <br>
-**Requires API Key or External Credential:** [No] <br>
-**Credential Type(s):** [None] <br>
+**Requires API Key or External Credential:** [Not Specified] <br>
+**Credential Type(s):** [None identified] <br>
 
 Do not include secrets in prompts/logs/output; use least-privilege credentials; rotate keys as appropriate. <br>
 
@@ -25,58 +25,90 @@ Risk: Review before execution as proposals could introduce incorrect or misleadi
 Mitigation: Review and scan skill before deployment. <br>
 
 ## Reference(s): <br>
-- [Output JSON Schema](validators/output_schema.json) <br>
+- [Skill definition and usage instructions](SKILL.md) <br>
 - [Agent Guide](AGENTS.md) <br>
-- [Skill Benchmark](BENCHMARK.md) <br>
-- [Skill Manifest](skill_manifest.yaml) <br>
+- [Skill manifest](skill_manifest.yaml) <br>
+- [Output JSON schema](validators/output_schema.json) <br>
+- [Skill Benchmark: dicom-metadata-extract](BENCHMARK.md) <br>
 
 
 ## Skill Output: <br>
-**Output Type(s):** [JSON, Analysis] <br>
-**Output Format:** [JSON] <br>
+**Output Type(s):** [Files, Analysis] <br>
+**Output Format:** [JSON printed to stdout or written to a caller-specified file] <br>
 **Output Parameters:** [1D] <br>
-**Other Properties Related to Output:** [None] <br>
+**Other Properties Related to Output:** [Includes transfer_syntax, modality, grouped study/series/image metadata, phi_present, phi_tags_found, and phi_scope_disclaimer; extract only literal header values without inferring clinical meaning. Keep outputs under a caller-provided run directory, check the emitted JSON, and run medagent.verifiers.dicom_metadata_quality_v1 on evidence packs before treating a run as reviewed evidence.] <br>
 
 ## Evaluation Agents Used: <br>
-- Claude Code (`aws/anthropic/bedrock-claude-opus-4-8`) <br>
-- Codex (`openai/openai/gpt-5.5`) <br>
+- Codex (`openai/openai/gpt-6.1-sol`) <br>
 
 
 
 ## Evaluation Tasks: <br>
-Evaluated against 2 evaluation tasks (2 positive) with 3 attempts per task in isolated k8s-sandbox pods. <br>
+2 evaluation tasks (2 positive) <br>
 
 ## Evaluation Metrics Used: <br>
-Reported benchmark dimensions: <br>
-- Security: Whether the skill is safe to use — checks for unsafe operations, secret leakage, and unauthorized access. <br>
-- Correctness: Whether the extracted metadata answer is correct against the reference answer. <br>
-- Discoverability: Whether the right skill was loaded and activated when needed. <br>
-- Effectiveness: Whether the skill helped complete the user's goal and expected workflow (equal-weight mean of goal completion and behavior adherence). <br>
-- Efficiency: Whether the skill avoided wasted tool calls and token usage (50% tool-call productivity, 50% token efficiency). <br>
+### Dimensions
 
-Underlying evaluation signals used in this run: <br>
-- `security`: Checks for unsafe operations, secret leakage, and unauthorized access. <br>
-- `skill_execution`: Whether the expected skill was selected, decoys were avoided, and the workflow executed. <br>
-- `skill_efficiency`: Tool-call productivity (legacy wire id; routing is scored under Discoverability). <br>
-- `accuracy`: Final-answer correctness against the reference answer. <br>
-- `goal_accuracy`: Whether the user's goal was achieved. <br>
-- `behavior_check`: Whether the expected workflow behavior was followed. <br>
-- `token_efficiency`: Actual uncached prompt plus completion usage. <br>
+| Dimension | Definition | Scored signals |
+|---|---|---|
+| Security | Whether the skill is safe to use. | `security` (100%) |
+| Correctness | Whether the answer is correct. | `accuracy` (100%) |
+| Discoverability | Whether the right skill was loaded when needed. | `skill_execution` (100%) |
+| Effectiveness | Whether the skill helped complete the task, combining goal completion and expected workflow adherence equally. | `goal_accuracy` (50%) + `behavior_check` (50%) |
+| Efficiency | Whether the run avoided wasted tool calls and token usage, combining tool-call productivity and token efficiency equally. | `skill_efficiency` (50%) + `token_efficiency` (50%) |
 
+### Underlying signals
+
+- `security`: checks unsafe operations, secret leakage, and unauthorized access.
+- `skill_execution`: checks whether the expected skill was selected, decoys were avoided, and the workflow executed.
+- `skill_efficiency`: measures tool-call productivity; this is a legacy wire identifier, and routing is scored under Discoverability rather than Efficiency.
+- `accuracy`: checks final-answer correctness against the reference answer.
+- `goal_accuracy`: checks whether the user's goal was achieved.
+- `behavior_check`: checks whether expected workflow behavior was followed.
+- `token_efficiency`: measures actual uncached prompt plus completion usage, contributing 50% of Efficiency.
+
+### Scoring and comparisons
+
+Dimension bands are PASS at 50% or above, NEUTRAL from 40% to below 50%, and FAIL below 40%. Overall Tier 3 lift is PASS at +5 points or more and FAIL at -10 points or less; intermediate values are NEUTRAL. The overall verdict is PASS only when every configured dimension passes for at least one supported agent; lift is diagnostic and does not override that gate. The 50% per-task attempt pass threshold is a separate gate. The benchmark reports an Overall score but does not specify its aggregation formula.
+
+Positive-case routing is scored under Discoverability. A negative case without a routing target is N/A; unavailable sources are omitted, remaining weights are renormalized, and the dimension is marked partial. Shared-source comparisons use the same signals and weights in both conditions and do not replace full dimension scores or change the publication verdict.
+
+Token Usage reports actual Tier 3 tokens for each observed agent/case pair in both conditions. Total tokens are prompt plus completion, including cached reads without counting them twice. Efficiency uses `(prompt - cached) + completion`. Delta is with-skill minus without-skill tokens; Change is `100 * (with - without) / without`, with negative values indicating fewer tokens. Coverage records observed attempts and is never estimated. <br>
 
 
 ## Evaluation Results: <br>
-| Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
-|---|---:|---:|
-| Overall | 72.3% — baseline ran, but no comparable score was available; uplift unavailable | 77.0% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 100.0% → 50.0% (-50.0 points) | 100.0% → 50.0% (-50.0 points) |
-| Correctness | 25.0% → 80.0% (+55.0 points) | 15.0% → 100.0% (+85.0 points) |
-| Discoverability | 91.5% — baseline ran, but no comparable score was available; uplift unavailable | 75.0% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 28.3% → 55.0% (+26.7 points) | 28.3% → 85.0% (+56.7 points) |
-| Efficiency | 84.8% — baseline ran, but no comparable score was available; uplift unavailable | 74.8% — baseline ran, but no comparable score was available; uplift unavailable |
+> ✅ **Overall verdict: PASS — Recommended for publication**
+
+**Publication Recommendation**
+
+Recommended for publication based on the completed evaluation evidence in this report.
+
+### Results at a Glance
+
+| Measure | Codex (Baseline → Skill Uplift) |
+|---|---:|
+| Overall | 84.7% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 100.0% → 100.0% (±0.0 points) |
+| Correctness | 70.0% → 80.0% (+10.0 points) |
+| Discoverability | 87.5% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 18.3% → 60.0% (+41.7 points) |
+| Efficiency | 95.8% — baseline ran, but no comparable score was available; uplift unavailable |
+
+**How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
+
+Example: `47.0% → 92.0% (+45.0 points)` means the skill-assisted run scored 92.0%, 45.0 percentage points above its 47.0% no-skill baseline.
+
+### Comparison details
+
+Shared-source comparisons use the same signals and weights on both conditions. They do not replace the full dimension scores above or change the publication verdict.
+
+| Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
+| --- | --- | --- | --- | --- |
+| codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
+| codex | Efficiency | Token-only comparison | 93.2% → 91.5% (-1.7 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ## Skill Version(s): <br>
-0.1.0 (source: skill_manifest.yaml) <br>
+ <br>
 
 ## Ethical Considerations: <br>
 NVIDIA believes Trustworthy AI is a shared responsibility and we have established policies and practices to enable development for a wide array of AI applications. When downloaded or used in accordance with our terms of service, developers should work with their internal team to ensure this skill meets requirements for the relevant industry and use case and addresses unforeseen product misuse. <br>

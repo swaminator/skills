@@ -16,21 +16,21 @@ description: >
 metadata:
   author: NVIDIA <doca-feedback@nvidia.com>
   kind: library
-  doca_version: "3.5"
-  tags:
-    - doca
-    - sta
-    - nvme
+  doca_version: "3.6"
+  tags: "doca, sta, nvme"
 compatibility: >
-  Requires DOCA SDK installed at /opt/mellanox/doca on Linux (Ubuntu
-  22.04/24.04 or RHEL/SLES) with a BlueField DPU or ConnectX NIC
-  attached. Reads the user's local install via `pkg-config doca-sta`
+  Requires DOCA SDK (a local install at /opt/mellanox/doca, the NGC DOCA
+  container, or a remote DOCA host) on Linux (Ubuntu 22.04/24.04 or
+  RHEL/SLES) with a BlueField DPU or ConnectX NIC attached. On the user's
+  DOCA host, reads the user's local install via `pkg-config doca-sta`
   (and `pkg-config doca-rdma` for the NVMe-over-RDMA transport) and
   inspects /opt/mellanox/doca/{lib,include,samples,applications}. The
   validation steps require a live DOCA install.
 ---
 
 # DOCA STA (Storage Target Acceleration)
+
+> **Host checks.** Commands here that inspect the user's DOCA host (listing or reading `/opt/mellanox/doca`, release files such as `/etc/mlnx-release` or `/etc/nvidia/bf-release`, `/dev/mst`) or reach the BlueField (RShim, SSH, BMC) are for that host. Run them yourself only if the user confirms you are on it; otherwise answer from this skill, give the commands for the user to run, and treat values you can't see as unknown.
 
 ## Examples
 
@@ -45,7 +45,10 @@ compatibility: >
 
 Follow Loading order below. Open the tasks companion for configure /
 target / debug. Open the capabilities companion for queue limits
-and NVMe-oF caps. Do not open every companion file.
+and NVMe-oF caps. Open only the companion the question needs; open
+both when the question spans both (for example a configure step that
+depends on a queue-limit or cap decision) — that is expected, not a
+violation.
 
 **Where to start:** This skill assumes DOCA is already installed and
 the user is doing **hands-on NVMe-over-Fabrics storage-target work** on

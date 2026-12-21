@@ -2,7 +2,7 @@
 
 **Where to start:** The verbs run `configure → build → modify →
 run → test → debug`. Skip ahead only when the user is already past a
-verb. The `## test` verb is an iterative loop (file-write smoke →
+verb. After `## modify` changes source, rerun `## build` before `## run`. The `## test` verb is an iterative loop (file-write smoke →
 receiver-side reception check → multi-event smoke → loop back if the
 transport or schema changes), not a one-shot pass — see the
 eval-loop overlay in `## test` below.
@@ -67,15 +67,29 @@ Steps the agent should walk the user through:
    [`CAPABILITIES.md ## Capabilities and modes`](CAPABILITIES.md#capabilities-and-modes)
    capability-discovery rule).
 4. **Init and configure the schema.**
-   `doca_telemetry_exporter_schema_init(name, &schema)`, then set
-   the exporters you need BEFORE `schema_start`:
-   `_schema_set_file_write_enabled` (file), `_schema_set_ipc_enabled`
-   (IPC → DTS), `_schema_set_opaque_events_enabled` (if using
-   opaque events or OTLP logs), and optionally `_schema_set_buf_size`
-   / `_schema_set_buf_data_root` / the IPC reconnect knobs. Defaults
-   for the data root and IPC socket dir are documented in the header
-   (do not hardcode them as universal — read them back with the
-   `_schema_get_*` getters if needed).
+   `doca_telemetry_exporter_schema_init(name, &schema)`, then select
+   and configure the exporters you need BEFORE `schema_start`.
+   **Version branch:** the generic enable/option functions below are
+   DOCA 3.6+ only — confirm they are declared in the installed
+   `doca_telemetry_exporter.h` first. On older installs (or when the
+   header lacks them) use the specific built-in calls instead:
+   `_schema_set_file_write_enabled`, `_schema_set_ipc_enabled`,
+   `_schema_set_buf_size`, `_schema_set_buf_data_root`,
+   `_schema_set_ipc_sockets_dir` (see
+   [`CAPABILITIES.md ## Capabilities and modes`](CAPABILITIES.md#capabilities-and-modes)).
+   On DOCA 3.6+ either form works; the DOCA 3.6 schema exporter
+   functions are:
+   `doca_telemetry_exporter_schema_set_exporter_enabled(schema,
+   exporter)` to enable an exporter by name (file, IPC → DTS, etc.;
+   exact exporter names are in the public header), and
+   `doca_telemetry_exporter_schema_set_exporter_option(schema, key,
+   value)` to set exporter options (buffer size, data root, IPC
+   reconnect knobs, etc.; exact option keys are in the public
+   header). If using opaque events or OTLP logs, also call
+   `_schema_set_opaque_events_enabled` before `schema_start`.
+   Defaults for the data root and IPC socket dir are documented in
+   the header (do not hardcode them as universal — read them back
+   with the `_schema_get_*` getters if needed).
 5. **Register the event type(s) — only for the typed-events
    surface.** `doca_telemetry_exporter_type_create(&type)`, add
    fields with `_field_create` + `_field_set_name` /
@@ -91,8 +105,11 @@ Steps the agent should walk the user through:
    `doca_telemetry_exporter_schema_get_indexes` if needed. Do not
    assume indexes are implicit or absent. The index family is
    `doca_telemetry_exporter_type_index_t`; see the public header for
-   exact signatures and semantics. The `_source_report` data
-   argument is now `const void *`; pass a const data pointer. Do NOT
+   exact signatures and semantics (DOCA 3.5+ only; skip on older
+   installs). The `_source_report` data argument is `const void *`
+   from DOCA 3.5; passing a non-const pointer still compiles, so
+   const-qualifying the buffer is good practice rather than a
+   requirement — never cast away const from it. Do NOT
    add types after `schema_start`.
 6. **Finalize the schema.**
    `doca_telemetry_exporter_schema_start(schema)`. After this no
@@ -100,9 +117,16 @@ Steps the agent should walk the user through:
 7. **Create and start the source(s).**
    `doca_telemetry_exporter_source_create(schema, &source)`,
    `_source_set_id` / `_source_set_tag`, then
-   `doca_telemetry_exporter_source_start(source)`. One source per
-   logical reporter (per-worker / per-pipeline-stage / per-tenant);
-   do not default to one source for the whole app without asking.
+   `doca_telemetry_exporter_source_start(source)`. There is no
+   source-period setter: the application decides when to report.
+   On DOCA 3.6+ it *may* pause a source between reports with
+   `doca_telemetry_exporter_sleep(source, period_us)` (a one-shot
+   pause, not a recurring schedule; the installed header documents
+   the exact semantics); on older installs use the application's
+   own pacing. One source
+   per logical reporter (per-worker / per-pipeline-stage /
+   per-tenant); do not default to one source for the whole app
+   without asking.
 8. **Create the per-surface context if needed.** For metrics:
    `doca_telemetry_exporter_metrics_create_context(source)` AFTER
    `source_start`, then add labels. For OTLP logs:
@@ -174,9 +198,9 @@ before recommending any code-level edit:
 | Slot | What the agent asks the user | Exporter-specific consideration |
 | --- | --- | --- |
 | 1. Starting sample | Which of the four samples above is closest to the user's intended publish surface? | Pick by surface first (events / metrics / otlp / netflow), then by shape. A smaller diff is always safer than a re-architecture |
-| 2. Schema / record shape | For events: which fields with which `DOCA_TELEMETRY_EXPORTER_FIELD_TYPE_*` each? For metrics: which counters/gauges/histograms and label sets? For NetFlow: which `DOCA_TELEMETRY_EXPORTER_NETFLOW_*` field IDs? | The packed event struct MUST match the registered field list, or `_source_report` payloads mis-parse. In DOCA 3.5, `doca_telemetry_exporter_source_report` is const-correct: the data argument is `const void *`. Pass a const-qualified buffer and do not cast away const. For schema index handling, use `doca_telemetry_exporter_schema_get_indexes` / `doca_telemetry_exporter_schema_set_indexes` (DOCA 3.5). For metrics, label-value arity MUST match the registered label set or `_metrics_add_*` returns `DOCA_ERROR_INVALID_VALUE` |
-| 3. Lifecycle order | Where in the app flow do `schema_start`, `source_start`, and (if used) `_metrics_create_context` / `_otlp_logs_create_context` fall? | Per [`CAPABILITIES.md ## Capabilities and modes`](CAPABILITIES.md#capabilities-and-modes): types registered before `schema_start`; source created after `schema_start`; report only after `source_start`; metrics/OTLP context created only after `source_start`. Out-of-order source/report calls return `DOCA_ERROR_BAD_STATE`; metrics misuse more often surfaces as `DOCA_ERROR_INVALID_VALUE` per the header |
-| 4. Destinations | File write, IPC to DTS, Prometheus (metrics only), NetFlow collector — which, and is each reachable? | Enable on the schema (`_set_file_write_enabled` / `_set_ipc_enabled`) BEFORE `schema_start`; `_set_opaque_events_enabled` if opaque/OTLP. Prometheus is the `PROMETHEUS_ENDPOINT` env var, not a `schema_set_*` call |
+| 2. Schema / record shape | For events: which fields with which `DOCA_TELEMETRY_EXPORTER_FIELD_TYPE_*` each? For metrics: which counters/gauges/histograms and label sets? For NetFlow: which `DOCA_TELEMETRY_EXPORTER_NETFLOW_*` field IDs? | The packed event struct MUST match the registered field list, or `_source_report` payloads mis-parse. In DOCA 3.5+, `doca_telemetry_exporter_source_report` is const-correct: the data argument is `const void *`. A const-qualified buffer is preferred (a non-const pointer still compiles); do not cast away const. For schema index handling, use `doca_telemetry_exporter_schema_get_indexes` / `doca_telemetry_exporter_schema_set_indexes` (DOCA 3.5). For metrics, label-value arity MUST match the registered label set or `_metrics_add_*` returns `DOCA_ERROR_INVALID_VALUE` |
+| 3. Lifecycle order | Where in the app flow do `schema_start`, `source_start`, and (if used) `_metrics_create_context` / `_otlp_logs_create_context` fall? | Per [`CAPABILITIES.md ## Capabilities and modes`](CAPABILITIES.md#capabilities-and-modes): types registered before `schema_start`; source created after `schema_start`; report only after `source_start`; metrics/OTLP context created only after `source_start`. Out-of-order source/report calls return `DOCA_ERROR_BAD_STATE`; metrics misuse more often surfaces as `DOCA_ERROR_INVALID_VALUE` per the header. For source pacing on DOCA 3.6+, the source sleep API (`doca_telemetry_exporter_sleep`) may be used instead of a generic `usleep`/`nanosleep`; confirm it is declared in the installed header, and on older installs keep the application's own pacing |
+| 4. Destinations | File write, IPC to DTS, Prometheus (metrics only), NetFlow collector — which, and is each reachable? | Enable on the schema (`_set_file_write_enabled` / `_set_ipc_enabled`) BEFORE `schema_start`; `_set_opaque_events_enabled` if opaque/OTLP. For exporter selection and exporter-specific options, use the schema exporter enable/option setters declared in the public header before `schema_start`; do not hand-roll exporter configuration. Prometheus endpoint configuration remains the `PROMETHEUS_ENDPOINT` env var |
 | 5. Flush + teardown | Does the modified app flush before destroy? | Call `_source_flush` / `_metrics_flush` / `_netflow_flush` before destroy so trailing buffered events are not lost, per [`CAPABILITIES.md ## Safety policy`](CAPABILITIES.md#safety-policy) |
 | 6. Build manifest | Keep the sample's existing `meson.build` (which already wires `pkg-config doca-telemetry-exporter` and `-DDOCA_ALLOW_EXPERIMENTAL_API`)? | Yes. Do not switch to a hand-rolled Makefile for *"simplicity"* — it removes the version-check rail and the experimental-API flag |
 
@@ -221,9 +245,11 @@ Steps the agent should walk the user through:
    `doca-debug CAPABILITIES.md ## Observability` (`doca-debug/CAPABILITIES.md#observability`)).
    This makes the schema/source lifecycle transitions and each
    report visible on first failure.
-6. **Flush before exit.** Ensure the app calls `_source_flush`
-   (events) / `_metrics_flush` (metrics) / `_netflow_flush`
-   (NetFlow) before teardown so trailing events are not lost.
+6. **Flush before exit.** Ensure the app always calls
+   `_source_flush` (events) / `_metrics_flush` (metrics) /
+   `_netflow_flush` (NetFlow) before teardown so trailing events
+   are not lost — even when a flush interval is configured, since
+   the interval does not cover events reported after its last tick.
 
 ## test
 
@@ -242,9 +268,14 @@ narrowed the failure cause to a layer outside the exporter itself
 Iteration shape:
 
 1. **File-write smoke first.** Enable `_schema_set_file_write_enabled`,
-   run, and confirm the emitted binary data files under the data
-   root contain the expected schema + rows. This proves the
-   publish half of the contract WITHOUT depending on any receiver.
+   run, and confirm the emitted binary data files appear under the
+   data root and grow after a `_source_flush`. Because the files are
+   binary, *content* (expected schema + rows) is validated with a
+   decoding consumer — the receiver in step 4, or the inspection
+   method in the public guide (see
+   [`CAPABILITIES.md ## Observability`](CAPABILITIES.md#observability)
+   signal 3). This exercises the publish half of the contract
+   WITHOUT depending on any receiver.
    If `schema_start` returns `DOCA_ERROR_INITIALIZATION`, the data
    root is likely unwritable — fix per
    [`CAPABILITIES.md ## Safety policy`](CAPABILITIES.md#safety-policy).
@@ -264,11 +295,19 @@ Iteration shape:
    `check_ipc_status` returns `CONNECTED` and the DTS logs the
    events. With OTLP/NetFlow, confirm the collector received them.
 5. **Multi-event smoke.** Loop a small N (say, 100) reports with
-   the receiver reading concurrently; confirm the receiver / data
-   file count matches the publisher count after a `_source_flush`.
+   the receiver reading concurrently; after a `_source_flush`,
+   confirm the receiver's received-event count (from its logs /
+   metrics) matches the number of reports the publisher made. For
+   file-write-only runs there is no row count to compare: confirm
+   each source produced its own data-file set and that the file
+   sizes grow after each `_source_flush`, and do not claim
+   row-level correctness without a decoding consumer.
    For NetFlow, confirm `_netflow_send`'s `records_sent`
    out-parameter equals the batch size (a short send is
-   backpressure at the collector).
+   backpressure at the collector; handle it per
+   [`CAPABILITIES.md ## Observability`](CAPABILITIES.md#observability)
+   signal 1 — fail, or resubmit only the unsent tail a bounded
+   number of times).
 
 Eval-loop overlay — why this is a loop, not a one-shot pass:
 
@@ -281,8 +320,13 @@ Eval-loop overlay — why this is a loop, not a one-shot pass:
 | NetFlow `records_sent < count` | Collector slower than the sender, or transport dropping | Re-narrow to the collector / transport side; this is not an exporter bug |
 
 Loop termination: stop iterating once two consecutive iterations of
-the same kind don't change anything — that means the cause is below
-the exporter (transport, receiver). Escalate to
+the same kind don't change anything, or after five iterations in
+total. "Don't change anything" means the same trigger row, the same
+failing call and `DOCA_ERROR_*` code, the same `check_ipc_status`
+value and the same received-vs-reported count (or `records_sent`
+shortfall); timestamps, file names and data-file sizes that grow
+naturally are excluded. That outcome *points to* a cause below the
+exporter (transport, receiver) but does not prove it. Escalate to
 `doca-debug TASKS.md ## debug` (`doca-debug/TASKS.md#debug`) with
 the captured evidence and the receiver-side log state.
 
@@ -387,8 +431,13 @@ detect → prefer → fall back → report contract documented in
 `doca-structured-tools-contract ## The agent behavior contract` (`doca-structured-tools-contract/SKILL.md#the-agent-behavior-contract`),
 the agent should:
 
-1. Probe for the matching structured helper FIRST (`doca-env --json`
-   for version + libraries in one shot).
+1. Check whether your site provides an optional structured helper
+   (for example an env-report script that emits JSON) per
+   `doca-structured-tools-contract`; none ships with public DOCA,
+   so probe it with `command -v <site env-report helper>` if your
+   site has one, and by default use the real commands
+   (`pkg-config --modversion doca-common`, `doca_caps --version`,
+   `cat /opt/mellanox/doca/applications/VERSION`).
 2. If the probe succeeds, the structured tool's output is the
    authoritative answer; report *"using structured `<tool>`"*.
 3. If the probe fails, fall back to the manual command in the row;

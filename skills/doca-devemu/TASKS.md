@@ -1,7 +1,7 @@
 # DOCA Device Emulation workflows
 
 **Where to start:** The verbs run `configure → build → modify →
-run → test → debug`. Skip ahead only when the user is already
+run → test → debug`. After `## modify` changes source, rerun `## build` before `## run`. Skip ahead only when the user is already
 past a verb. The `## test` verb is an iterative loop
 (single-emulated-device smoke → host-driver bind → basic
 operation → loop back if a precondition changes), not a
@@ -25,12 +25,15 @@ copy-paste recipe. The agent's job is to walk the user through
 the steps in order, verifying preconditions before recommending
 the next call.
 
-## DOCA 3.5 field notes
+## Usage notes (DOCA 3.5)
 
-The emulation features are off in firmware by default, and the
-samples do not say so: PCI samples fail with `Requested Resource Not
-Found`, virtio-fs samples with `variable 'vfs_type' is NULL ...
-Invalid input` (DOCA 3.5). Enable the feature first:
+The emulation features are off in firmware by default. Enabling
+one is a firmware write plus a reset:
+load `doca-hardware-safety` and follow it (inventory, out-of-band
+access, maintenance window, rollback, operator approval) *before*
+the commands below; until then only the read-only
+`mlxconfig -d <bdf> q` probe runs. With the feature off, the PCI and
+virtio-fs samples fail. Enable the feature first:
 
 - **PCI (generic) emulation:** `PCI_SWITCH_EMULATION_ENABLE=1` via
   `mlxconfig` on the BlueField in DPU mode, then a BlueField
@@ -83,6 +86,25 @@ DOCA 3.5 adds vnet offload engine export/import. Use the vnet offload
 engine export and create-from-export APIs from the devemu public header
 to export and import offload engine state.
 
+DOCA 3.6 adds NVMe emulation APIs.
+Use the current `doca_devemu_nvme_cq_*` family for completion queue
+create attributes, creation from a device or offload engine, bind and
+unbind, and doorbell value modify and query. Use the
+`doca_devemu_nvme_dev_create_started_attr_*` family to set the
+shared-memory directory path and event handlers, and use the
+started-from-export creation entry point to create a started NVMe
+device from an export descriptor. Use the enable and disable entry
+points to enable and disable an NVMe device. Use the
+`doca_devemu_nvme_dev_event_*_register` family to register CQ, SQ, and
+device state-change events. Use the PCI controller info list entry
+point to obtain the PCI controller info list. Use the current
+`doca_devemu_nvme_cap_*` family for the new capability queries:
+default NVMe PCI type max PF and VF MSI-X counts, max export descriptor
+length, max shared-memory directory path length, and PCI controller
+management support. Use the DMA device add entry point to add a DMA
+device. See the devemu public header for the current NVMe emulation
+API.
+
 ## configure
 
 Goal: stand up a per-sub-library Device Emulation context on
@@ -101,19 +123,25 @@ Steps the agent should walk the user through:
    sub-library selection table in
    [`CAPABILITIES.md ## Capabilities and modes`](CAPABILITIES.md#capabilities-and-modes),
    walk the rows with the user: PCI Generic (raw PCIe device
-   the host binds via its generic PCIe driver model),
+   driven by a user-supplied host driver),
    virtio-net (emulated NIC the host binds via the upstream
-   `virtio_net` driver), or virtio-fs (emulated filesystem
-   the host binds via the upstream `virtio_fs` driver). If
+   `virtio_net` driver), virtio-fs (emulated filesystem
+   the host binds via the upstream `virtio_fs` driver),
+   virtio-blk (emulated block device with a custom DPU-side
+   backend, bound by the upstream virtio-blk driver), or
+   NVMe (emulated NVMe controller the host binds via the
+   upstream `nvme` driver). If
    the user's intent does not pin one of the rows, stop and
    ask. Picking a sub-library *for* the user when the rows do
    not pin one is a wrong answer regardless of how clean the
    rest of the setup goes. If the user's intent is actually a
-   packaged service (NVMe / virtio-blk SNAP-style storage, or
-   a packaged virtio-net daemon), route via
+   packaged service (packaged NVMe / virtio-blk SNAP storage
+   without writing the backend, or a packaged virtio-net daemon),
+   route via
    `doca-public-knowledge-map/SKILL.md`
    to the DOCA SNAP Service / DOCA Virtio-net Service guide —
    the user does not need this library at all in that case.
+
 2. **Confirm the env preconditions on BOTH sides for the pinned
    sub-library.** Per the
    env-precondition matrix in
@@ -122,11 +150,15 @@ Steps the agent should walk the user through:
    emulation (typically sudo on the DPU); on the BlueField,
    the firmware has the matching emulation type enabled (this
    is a firmware-level slot the user must verify is on, NOT
-   a casual setting — it is the precondition baseline agents
+   a casual setting — it is the precondition agents
    most often miss, and a disabled slot will look like a
    permission bug at the `doca_devemu_<sub>_*` API surface);
    on the host side, the host kernel ships the standard
-   driver for the emulated device class the user picked. If
+   driver for the emulated device class the user picked —
+   checked now as *availability* only (`modinfo <driver module>`
+   on the host resolves, or the driver is built in); whether it
+   actually *binds* can only be observed after the context starts
+   and is checked in step 8, not here. If
    ANY of these fails, this is an env / firmware / host-
    kernel problem to fix via
    `doca-setup TASKS.md ## configure` (`doca-setup/TASKS.md#configure`),
@@ -136,11 +168,14 @@ Steps the agent should walk the user through:
    next-boot configuration for the selected emulation class.
    Use `VIRTIO_NET_EMULATION_ENABLE` only for virtio-net and only
    when that field is documented by the matching public guide or
-   present in installed MFT output. For PCI Generic and virtio-fs,
-   resolve the exact field from the installed tool / matching guide;
-   never derive a field name by analogy. A pending next-boot value
+   present in installed MFT output. For PCI Generic, virtio-fs,
+   virtio-blk and NVMe, list candidates with
+   `mlxconfig -d <bdf> q | grep -i emulation` and confirm the exact
+   field in the matching guide; never derive a field name by
+   analogy, and if none is confirmed, stop. A pending next-boot value
    is not active. Any write or reset leaves this skill for
    `doca-hardware-safety/SKILL.md`.
+
 3. **Run per-sub-library capability discovery against the
    active `doca_devinfo`.** Per the capability-query rule in
    [`CAPABILITIES.md ## Capabilities and modes`](CAPABILITIES.md#capabilities-and-modes),
@@ -148,11 +183,29 @@ Steps the agent should walk the user through:
    getter documented for the sub-library the user pinned in step 1.
    Quote the exact installed symbol and queried values back to the
    user; do not construct a getter from the
-   `doca_devemu_<sub>_cap_*` pattern. If the cap-query says *not
+   `doca_devemu_<sub>_cap_*` pattern. For NVMe, the installed
+   header exposes the `doca_devemu_nvme_cap_get_*` family; query
+   the PF/VF MSI-X limit getters, the export descriptor length
+   getter, and the shared-memory directory path length getter
+   before setting up devices. For virtio-fs, the installed header
+   exposes the `doca_devemu_vfs_cap_*` family; query the PCI
+   controller management support getter and then enumerate
+   controllers with `doca_devemu_vfs_create_pci_controller_info_list`
+   before setting up devices. See the devemu public header for the
+   exact getter names and signatures. If the cap-query says *not
    supported*, stop, but do not infer that firmware is disabled
    solely from `false`: separately classify installed-module/header
    presence, BlueField-generation support, and the read-only current
    / next-boot firmware configuration captured in step 2.
+
+**Steps 1–3 run now** (decisions plus read-only probes). **Steps
+4–8 are planned here but execute inside the DPU-side program**: on a
+first application that program is the closest shipped sample under
+`/opt/mellanox/doca/samples/doca_devemu/`, built per
+[`## build`](#build) and launched per [`## run`](#run). Settle the
+values for steps 4–8 here; nothing is created or started before the
+binary exists.
+
 4. **Create the per-sub-library Core context against the
    chosen `doca_dev`.** Pick the `doca_dev` deliberately: it
    must map to the BlueField whose firmware has the matching
@@ -163,7 +216,18 @@ Steps the agent should walk the user through:
    context create — the universal lifecycle from
    `doca-programming-guide TASKS.md ## configure` (`doca-programming-guide/TASKS.md#configure`)
    applies; this skill adds the per-sub-library overlay.
-5. **Wire the per-sub-library doorbell / DMA primitives.**
+
+5. **For virtio-fs, create and populate the started attributes
+   object before starting the context.** Use the
+   `doca_devemu_vfs_dev_create_started_attr_*` family from the
+   devemu public header to create the object and set the FLR,
+   hotplug, reset, SRIOV, and state-change event handlers, the
+   fuse client architecture, the shared memory directory path,
+   and the required running virtio I/O contexts. The exact call
+   that consumes this object is in the same header; do not start
+   a virtio-fs context without populating these attributes.
+
+6. **Wire the per-sub-library doorbell / DMA primitives.**
    Per the doorbell / DMA table in
    [`CAPABILITIES.md ## Capabilities and modes`](CAPABILITIES.md#capabilities-and-modes),
    register the doorbell that lets the DPU-side backend react
@@ -176,7 +240,8 @@ Steps the agent should walk the user through:
    may even bind — but no host-driver activity will produce
    any DPU-side reaction; the agent must explicitly verify the
    wiring before recommending a smoke run.
-6. **Start the per-sub-library context** via
+
+7. **Start the per-sub-library context** via
    `doca_ctx_start()`. This is the moment the emulated PCIe
    device becomes visible to the host. Per the lifecycle
    ordering in
@@ -186,7 +251,8 @@ Steps the agent should walk the user through:
    stop the per-sub-library context → destroy emulated devices
    → destroy the per-sub-library context → close the
    `doca_dev`.
-7. **Confirm the emulated device is visible on the host AND
+
+8. **Confirm the emulated device is visible on the host AND
    bound to its kernel driver.** Per the host-side
    observability rule in
    [`CAPABILITIES.md ## Observability`](CAPABILITIES.md#observability),
@@ -197,11 +263,14 @@ Steps the agent should walk the user through:
    clean bind. If `lspci` does not show the device, that is
    most often a firmware-side enable that has not taken
    effect yet (a BlueField reset after the firmware-side flip
-   is typically required); if `lspci` shows the device but no
+   is typically required; that reset follows
+   `doca-hardware-safety/SKILL.md`, never this skill); if `lspci`
+   shows the device but no
    driver is bound, that is most often a host kernel that
    ships no driver for the emulated class. Both fixes are
    host- or firmware-side, not DPU-side code changes.
-8. **Sanity check before any production use.** Confirm with
+
+9. **Sanity check before any production use.** Confirm with
    the user: which sub-library was picked, which `doca_dev`
    the per-sub-library context was created against, which
    BlueField generation that maps to and whether its firmware
@@ -213,7 +282,7 @@ Steps the agent should walk the user through:
    invent.
 
 For the canonical DOCA universal lifecycle that underlies
-steps 4-6, see
+steps 4, 6, and 7, see
 `doca-programming-guide TASKS.md ## configure` (`doca-programming-guide/TASKS.md#configure`).
 This skill adds the Device Emulation overlay; do not
 re-explain the lifecycle here.
@@ -238,7 +307,7 @@ This skill carries only the Device Emulation-specific overlay:
 | Link flags | `pkg-config --libs <the chosen sub-library's module>` | Pulls in the per-sub-library shared object plus `doca-common`. The companion libraries the link line needs (in particular `doca-common`) are resolved transitively |
 | Companion DOCA libs | `doca-argp` for the standard DOCA argument-parsing surface (if the consumer uses the standard arg style); other DOCA libraries only if the user's DPU-side backend uses them independently | Adding unnecessary companion libraries bloats the link line and obscures real partial-install issues |
 | Header check | The chosen sub-library's primary header resolvable under $(pkg-config --variable=includedir doca-common) after `pkg-config --cflags <module>` resolves | If `pkg-config --cflags <module>` resolves but the include is missing, the install is partial — route to `doca-version TASKS.md ## debug` (`doca-version/TASKS.md#debug`) layer 2 |
-| Minimum required DOCA version | Query with `pkg-config --modversion <the chosen sub-library's module>`; never hardcode in build files | Cross-version build / runtime mixing breaks per [`CAPABILITIES.md ## Version compatibility`](CAPABILITIES.md#version-compatibility) |
+| Installed vs minimum DOCA version | `pkg-config --modversion <the chosen sub-library's module>` reports the **installed** version — it is not the minimum the code requires. The minimum is the first release whose public header declares every symbol the code uses (for example the DOCA 3.6 virtio-net / virtio-blk / virtio-fs / NVMe additions in [`CAPABILITIES.md ## Capabilities and modes`](CAPABILITIES.md#capabilities-and-modes)); confirm those symbols in the installed header, and if the build manifest states a minimum, derive it from that, never from the version you happen to have installed | Cross-version build / runtime mixing breaks per [`CAPABILITIES.md ## Version compatibility`](CAPABILITIES.md#version-compatibility) |
 
 For non-C consumers (Rust, Go, Python), the link surface is
 the same per-sub-library `*.so` files; the FFI wrapper layer
@@ -313,7 +382,8 @@ Steps the agent should walk the user through:
    [`CAPABILITIES.md ## Observability`](CAPABILITIES.md#observability),
    absence of host-side enumeration is most often a
    firmware-side enable that has not taken effect yet (a
-   BlueField reset is typically required); absence of driver
+   BlueField reset is typically required, routed through
+   `doca-hardware-safety/SKILL.md`); absence of driver
    bind with the device enumerated is most often a host
    kernel without the matching driver module loaded.
 3. **Capture the structured log on first failure.** Set
@@ -372,13 +442,16 @@ Iteration shape:
 
 1. **Single-emulated-device smoke.** Stand up ONE emulated
    device in the chosen sub-library — one virtio-net device,
-   one virtio-fs device, or one PCI Generic device with a
-   minimal register set — and confirm: the DPU-side
+   one virtio-fs device, one virtio-blk device, one NVMe
+   controller, or one PCI Generic device with a minimal register
+   set — and confirm: the DPU-side
    `doca_ctx_start()` succeeds; the host's `lspci` shows the
    device; the matching kernel driver binds to it cleanly
    (host `dmesg` shows no bind error); a basic operation
    (one packet through virtio-net, one file open through
-   virtio-fs, one register read through PCI Generic) works.
+   virtio-fs, one block read through virtio-blk, one read I/O
+   against an NVMe namespace, one register read through PCI
+   Generic) works.
    If yes, advance. If no — per the safety-policy rule in
    [`CAPABILITIES.md ## Safety policy`](CAPABILITIES.md#safety-policy),
    DO NOT scale a broken smoke into a multi-device or
@@ -403,8 +476,8 @@ Iteration shape:
    assumed to be a hardware bug.
 4. **Sustained / multi-operation run.** Run the basic
    operation pattern repeatedly (many packets for virtio-net,
-   many file ops for virtio-fs, repeated register access for
-   PCI Generic) and confirm both sides remain healthy. This
+   many file ops for virtio-fs, many block / NVMe I/Os for
+   virtio-blk / NVMe, repeated register access for PCI Generic) and confirm both sides remain healthy. This
    catches DPU-side completion-queue sizing bugs and host-
    side driver issues that only emerge under load.
 5. **Multi-device or feature-bit-expansion follow-up (only
@@ -419,7 +492,7 @@ Eval-loop overlay — why this is a loop, not a one-shot pass:
 
 | Iteration trigger | What it looks like | What changes next iteration |
 | --- | --- | --- |
-| `DOCA_ERROR_NOT_PERMITTED` on a BlueField the agent expected to work | DPU-side `doca_dev` access is fine on other libraries but Device Emulation create / start fails | Disambiguate once across process identity / documented device privilege, read-only `mlxconfig -d <bdf> q` current + next-boot state, pending reset activation, exact installed capability getter, and intended `doca_dev`. Do not privilege either the OS-permission or firmware-configuration hypothesis without its evidence; any mutation routes through `doca-hardware-safety` |
+| `DOCA_ERROR_NOT_PERMITTED` on a BlueField the agent expected to work | DPU-side `doca_dev` access is fine on other libraries but Device Emulation create / start fails | Apply the evidence map in [Layer 7](#debug) below; any mutation routes through `doca-hardware-safety` |
 | `DOCA_ERROR_NOT_SUPPORTED` on a BlueField the agent expected to work | The exact installed per-sub-library capability getter failed against the active `doca_devinfo` | Check each independent axis once: exact module/header present, BlueField generation supported, and read-only current/next-boot firmware configuration active. A false capability result alone does not identify which axis failed |
 | DPU-side context starts cleanly; host `lspci` shows no device | The firmware-side slot enable has not taken effect; OR the DPU-side started a context for the wrong `doca_dev` | Confirm the firmware-side slot is on AND the BlueField has been reset since the slot was flipped; confirm the DPU-side context is created against the `doca_dev` for the BlueField the host actually sees |
 | Host `lspci` shows the device but no kernel driver binds | The host kernel ships no driver for the emulated class, OR the driver module is not loaded, OR (virtio-net / virtio-fs) feature negotiation between the host driver and the emulated device failed | Load the matching kernel module on the host; if the driver still does not bind, check host `dmesg` for the feature-negotiation error and re-check the per-sub-library cap-query opt-in vs the host driver's expected feature set. The fix is host-side or sub-library-config-side, not DPU-backend-body-side |
@@ -431,10 +504,14 @@ unchanged evidence set: installed module/header + exact capability
 getter, BlueField generation, current/next-boot firmware
 configuration and activation state, DPU-side privilege, selected
 `doca_dev`, doorbell/PE wiring, and host enumeration/driver bind.
-Green single-device smoke ends the loop successfully. Otherwise stop
-after seven total diagnosis iterations (one per listed axis), or
-earlier if an iteration reproduces evidence identical to the prior
-iteration. Repeated identical evidence does not prove a lower layer;
+Green single-device smoke ends this diagnosis loop; steps 2–4 above
+must still pass before the test verb is done. Otherwise stop
+when every independent axis above has been exercised once and the
+last pass produced no new evidence, or earlier if an iteration
+reproduces evidence identical to the prior iteration. Axes may
+overlap: an iteration whose capture already answers several axes
+counts for all of them, so do not re-run a capture just to fill an
+axis slot. Repeated identical evidence does not prove a lower layer;
 it only means this loop did not isolate the cause. Escalate to
 `doca-debug TASKS.md ## debug` (`doca-debug/TASKS.md#debug`)
 with the captured layer-1-through-5 evidence including BOTH
@@ -512,15 +589,23 @@ Device Emulation-specific manifestation at layers 5 (runtime),
 **Layer 7 (driver) — Device Emulation overlay.**
 
 - `DOCA_ERROR_NOT_PERMITTED` from Device Emulation create /
-  start is ambiguous. Capture the DPU process identity and the
-  install's documented device-access policy; run read-only
+  start is ambiguous. Capture the DPU process identity (`id`, and
+  whether it runs as root on the BlueField Arm) and whether the same identity can open the
+  device for another library (for example a `doca_caps --list-devs`
+  listing as that user); run read-only
   `mlxconfig -d <bdf> q` and compare current with next-boot
   configuration for the exact emulation field; check whether a
   documented reset is pending; run the exact capability getter
   found in the installed header against the intended
-  `doca_devinfo`. Only that evidence can distinguish missing
-  DPU-side privilege, disabled firmware configuration, pending
-  activation, wrong device, and unsupported hardware/install.
+  `doca_devinfo`. Map the evidence: identity cannot open the
+  device for any library → missing privilege; current and
+  next-boot field disabled → firmware disabled; next-boot enabled
+  but current disabled → pending reset; another `doca_dev` passes
+  or the BDF differs → wrong device; field enabled and active but
+  getter reports unsupported → unsupported hardware/install. Any
+  other combination, or an emulation field name that cannot be
+  verified in the installed MFT / public guide: stop and escalate
+  with the evidence.
   Route any configuration write or reset through
   `doca-hardware-safety/SKILL.md`.
 - `DOCA_ERROR_IO_FAILED` on host ↔ DPU interaction after
@@ -605,12 +690,15 @@ detect → prefer → fall back → report contract documented in
 `doca-structured-tools-contract ## The agent behavior contract` (`doca-structured-tools-contract/SKILL.md#the-agent-behavior-contract`),
 the agent should:
 
-1. Probe for the matching structured helper FIRST
-   (`doca-env --json` for version + devices + libraries +
-   drivers + hugepages in one shot; `doca-capability-snapshot`
-   for per-device capability flags; `version-matrix.json` for
-   *"available since"* lookups).
-2. If the probe succeeds, the structured tool's output is the
+1. Check whether your site provides an optional structured helper
+   (for example an env-report script that emits JSON) per
+   `doca-structured-tools-contract`; none ships with public DOCA,
+   so probe it with `command -v <site env-report helper>` if your
+   site has one, and by default use the real commands
+   (`pkg-config --modversion doca-common`, `doca_caps --version`,
+   `cat /opt/mellanox/doca/applications/VERSION`).
+2. If the probe succeeds AND the helper runs cleanly and its output
+   covers this row's evidence, that output is the
    authoritative answer and the agent SHOULD NOT also run the
    manual command in the row below. Report *"using structured
    `<tool>`"*.

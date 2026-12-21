@@ -1,6 +1,6 @@
 # doca-public-knowledge-map — routing tables
 
-Full enumerated routing tables moved out of `SKILL.md` to keep the loader within the per-file size budget. The agent opens this file when it needs the concrete docs.nvidia.com / on-disk / GitHub entries. The version-pinned DOCA 3.5 docs are under `docs.nvidia.com/doca/archive/3-5-0/` (they redirect to NVIDIA's networking docs site).
+The agent opens this file when it needs the concrete docs.nvidia.com / on-disk / GitHub entries. The version-pinned DOCA 3.5 docs are under `docs.nvidia.com/doca/archive/3-5-0/` (they redirect to NVIDIA's networking docs site). Rows that deliberately link an `archive/` URL are **explicit version pins** for that release and are fine to quote with that label; what is never allowed is silently substituting an archive URL during 404 repair (see the rule under [Public documentation entry points](#public-documentation-entry-points)).
 
 Companion routing tables (open only the file that matches the question; do not load every file):
 
@@ -13,8 +13,8 @@ Companion routing tables (open only the file that matches the question; do not l
 ## Example questions this skill answers well
 
 These are the question SHAPES this skill is designed to route, with one worked
-example each. A productive A/B test against this skill probes the *shape*, not
-the literal wording.
+example each. The useful check for this skill is the *shape*, not the
+literal wording.
 
 - **"Where can I read about DOCA &lt;library/service/tool/concept&gt;?"** —
   worked example: *"Where can I read about DOCA Flow Connection Tracking?"*
@@ -74,39 +74,22 @@ the user to share source code.
 
 | Path | What is there | How to use it |
 | --- | --- | --- |
-| `/opt/mellanox/doca` | Install root. | Use as `${DOCA_DIR}` in any command you suggest. |
+| `/opt/mellanox/doca` | Install root. | Substitute your install root (`${DOCA_DIR}` in some skills; normally `/opt/mellanox/doca`) in any command you suggest. |
 | `/opt/mellanox/doca/samples` | One subdirectory per library, each containing a self-contained sample (typical files: `<library>_main.c`, `meson.build`). | The authoritative example for that library on the installed version. Read these before answering "show me a sample of X". |
-| `/opt/mellanox/doca/applications` | Full reference applications (e.g. `doca_pcc`, `doca_dpi`). | Larger, integrated examples. Inspect their `meson.build` to see how they declare DOCA dependencies. |
+| `/opt/mellanox/doca/applications` | Full reference applications (e.g. `pcc`, `ipsec_security_gw`). | Larger, integrated examples. Inspect their `meson.build` to see how they declare DOCA dependencies. |
 | `/opt/mellanox/doca/tools` | Shipped CLIs (e.g. `doca_caps`, `doca_socket_relay`). | Use them for runtime introspection before answering capability questions. |
-| `/opt/mellanox/doca/infrastructure` *(legacy / split-profile installs only)* OR `/opt/mellanox/doca/lib/<arch>-linux-gnu/` + `/opt/mellanox/doca/include/` *(default on DOCA 3.3+)* | Headers, libraries, and `pkg-config` files used to build against DOCA. The `infrastructure/` subtree is present in some legacy / split installer profiles; on most current DOCA 3.3+ installs the layout has flattened and `infrastructure/` may NOT exist. ALWAYS resolve via `pkg-config --variable=includedir doca-common` and `pkg-config --variable=libdir doca-common` rather than hard-coding either path. | Inspect `*.pc` to verify the exact Meson dependency name for a library (`doca-flow`, `doca-common`, etc.). |
+| `/opt/mellanox/doca/lib/<arch>-linux-gnu/` + `/opt/mellanox/doca/include/` | Headers, libraries, and `pkg-config` files used to build against DOCA. ALWAYS resolve via `pkg-config --variable=includedir doca-common` and `pkg-config --variable=libdir doca-common` rather than hard-coding either path. | Inspect `*.pc` to verify the exact Meson dependency name for a library (`doca-flow`, `doca-common`, etc.). |
 | `/opt/mellanox/doca/services` | Bundled services (DTS, telemetry agents, etc.). | Read service-specific README files inside each subdirectory before suggesting service-level changes. |
 
-Useful enumeration commands to suggest to the user (read-only, safe):
+Read-only enumeration commands to suggest to the user: `ls /opt/mellanox/doca`,
+`ls /opt/mellanox/doca/samples`, `ls /opt/mellanox/doca/applications`, and
+`pkg-config --list-all | grep -i doca`.
 
-```bash
-ls /opt/mellanox/doca
-ls /opt/mellanox/doca/samples
-ls /opt/mellanox/doca/applications
-pkg-config --list-all | grep -i doca
-```
-
-To build against DOCA from a user-owned directory, the canonical environment
-hint is to expose the DOCA `pkg-config` directory before running `meson setup`:
-
-```bash
-PC=$(find /opt/mellanox/doca -name doca-common.pc -print -quit 2>/dev/null)
-if [ -n "$PC" ]; then
-  export PKG_CONFIG_PATH="${PC%/*}:$PKG_CONFIG_PATH"  # commonly /opt/mellanox/doca/lib/<arch>-linux-gnu/pkgconfig on DOCA 3.3+; or /opt/mellanox/doca/infrastructure/lib/pkgconfig on legacy / split-profile installs
-else
-  echo "doca-common.pc not found: partial install, see doca-setup" >&2
-fi
-```
-
-If `pkg-config --modversion doca-common` fails after that, treat it as a real
-environment problem (wrong package, wrong arch, missing dev package) and stop;
-do not silently change the user's environment. Load
-`doca-setup/SKILL.md` with the captured command output to
-diagnose, repair, and prepare the environment.
+If `pkg-config --list-all | grep -i doca` comes back empty, the build environment
+cannot find DOCA. Environment preparation (including `PKG_CONFIG_PATH`) is owned by
+`doca-setup`: load `doca-setup/SKILL.md` and follow its `TASKS.md ## configure`
+with the captured command output. Do not change the user's environment from this
+skill.
 
 ## Where to find the version
 
@@ -123,7 +106,14 @@ source and stop:
    (including `bfver` / `/etc/mlnx-release` where available).
 
 Run every source available on the target and compare all observed
-values. If any available source disagrees, stop and route to
+values. Compare DOCA release numbers, not raw strings: normalize each to
+`major.minor[.patch]` and ignore build / packaging suffixes. The BFB
+version (BSP / BFB image string) is a different numbering scheme — map it
+to the DOCA version that BFB bundles using the release notes / BFB
+compatibility tables reached from [Public documentation entry points](#public-documentation-entry-points)
+(or `doca-version`'s rule), never by string equality with the SDK version;
+if the mapping cannot be found, report the BFB leg as *unmapped* rather
+than as a mismatch. If any available source disagrees, stop and route to
 `doca-version TASKS.md ## debug` (`doca-version/TASKS.md#debug`);
 do not select a preferred value. If none of the canonical sources is
 available, stop and report that the version cannot be established.
@@ -132,10 +122,7 @@ and never route documentation by an assumed latest release.
 
 ## URL audit
 
-Every URL referenced by this routing map is HEAD-checked against the
-public NVIDIA documentation surface on every commit, so bundle
-releases always ship a routing map whose every URL was reachable at
-release time. If a URL on this page no longer resolves, that is the
+URLs were current at release time. If a URL on this page no longer resolves, that is the
 release's bug, not yours — fall back to the umbrella entry points
 listed in *Public documentation entry points* (DOCA SDK index, DOCA
 Libraries / Services / Tools umbrella pages) and search from there.
@@ -199,6 +186,8 @@ documents.
 > `https://docs.nvidia.com/doca/sdk/` and look for a
 > renamed link; (3) **do not invent a replacement URL** and do not silently
 > point at an `archive/` URL — those are version-pinned to old releases.
+> An archive URL may be offered only when the user's installed DOCA
+> version matches that archived release, labelled as version-pinned.
 > If the index is also unreachable, state that the public documentation
 > surface could not be reached, ask the user to retry after checking
 > connectivity, and offer the Developer Forum entry point without inventing a

@@ -8,7 +8,7 @@ description: >
   a one-shot answer consolidating what multiple manual commands
   would produce — DOCA env / version / devices / capabilities /
   validate / host vs DPU state. Trigger even without the phrases
-  "structured tool" or "doca-env --json" — typical phrasings
+  "structured tool" or "env report as JSON" — typical phrasings
   include "is there one command that tells me everything about my
   DOCA install", "what version is X capability available since",
   "every PF/VF/SF visible on this BlueField with PCIe address", or
@@ -19,7 +19,7 @@ description: >
 metadata:
   author: NVIDIA
   kind: knowledge
-  doca_version: "3.5"
+  doca_version: "3.6"
 compatibility: >
   No DOCA install required to read this skill (it is an overlay
   loaded against any DOCA artifact skill); its validation steps DO
@@ -27,6 +27,8 @@ compatibility: >
 ---
 
 # DOCA structured-tools contract
+
+> **Host checks.** Commands here that inspect the user's DOCA host (listing or reading `/opt/mellanox/doca`, release files such as `/etc/mlnx-release` or `/etc/nvidia/bf-release`, `/dev/mst`) or reach the BlueField (RShim, SSH, BMC) are for that host. Run them yourself only if the user confirms you are on it; otherwise answer from this skill, give the commands for the user to run, and treat values you can't see as unknown.
 
 **Where to start:** Reach for this skill whenever a workflow says
 *“prefer the structured tool per `doca-structured-tools-contract`”*.
@@ -67,6 +69,11 @@ host, directly or via user-run commands.
 
 ## Ground rules for any agent using this skill
 
+Rules 1–3 are a summary of the four-step loop; the normative
+wording is [`## The agent behavior contract`](#the-agent-behavior-contract),
+which wins if the two ever differ. Rules 4–7 are standing
+constraints that apply to every step of that loop.
+
 1. **Detect first; never assume the tool is present.** Each schema
    names the *probe command* deciding whether the tool is installed;
    run it before treating schema output as authoritative.
@@ -104,11 +111,12 @@ host, directly or via user-run commands.
 A four-step loop run every time a Command appendix references this
 contract:
 
-1. **Detect.** Run the schema's probe command. Examples:
-   `command -v doca-env`,
-   `test -f <site version-matrix.json path>`,
-   `command -v doca-capability-snapshot`. Probes are read-only and
-   safe. The helpers are optional, so failed probes are expected.
+1. **Detect.** Run the schema's probe command against whatever
+   helper your site provides (for example
+   `command -v <site env-report helper>` or
+   `test -f <site capability-availability table path>`). No such
+   helper ships with public DOCA. Probes are read-only and safe;
+   failed probes are expected.
 2. **Prefer.** If the probe succeeds, invoke the structured tool and
    parse its JSON per the schema in [`## Schemas`](#schemas). It is
    authoritative only when parsing succeeds and every required field
@@ -140,7 +148,8 @@ The report step proves the agent tried the helper first.
 ## Schemas
 
 Select the schema from the question shape: env/install state uses
-`doca-env`; capability minimum-version lookup uses `version-matrix`;
+the env-report schema; capability minimum-version lookup uses the
+capability-availability table;
 per-device library capabilities use `capability-snapshot`; spec
 validation uses `validate-before-commit`; host-vs-DPU comparison uses
 the two collect-state schemas. When a per-skill Command appendix names
@@ -148,15 +157,16 @@ a schema, use it directly. Each subsection names ONE structured
 tool, its probe, its top-level JSON shape, and the manual chain
 walked when the probe fails.
 
-### doca-env --json schema
+### env-report schema
 
-**Detection probe:** `command -v doca-env`.
+**Detection probe:** `command -v <site env-report helper>` (a
+hypothetical site-provided script that emits this JSON).
 
 **Top-level shape (JSON object):**
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `version` | object | `pkg_config` / `applications_version` / `doca_caps` / `bfb` (string\|null) / `consistent` (bool) |
+| `version` | object | `pkg_config` / `applications_version` / `doca_caps` / `bfb` (string\|null) / `consistent` (bool\|null; `null` = not determinable) / `consistency_note` (string\|null; lists missing legs when `consistent` is `null`) |
 | `devices` | array of object | per visible PCIe function: `pcie_address` (e.g. `0000:03:00.0`), `kind` (`PF`\|`VF`\|`SF`), `name`, `representor_of` (string\|null), `state` (`active`\|`down`\|`unknown`), `mtu` (number) |
 | `libraries` | array of object | one per public DOCA library: `pkg_config_name`, `installed` (bool), `pc_path` (string\|null) |
 | `sample_paths` | array of object | one per library: `library`, `path` (on-disk samples root) |
@@ -172,16 +182,47 @@ the same answer):
 2. `cat /opt/mellanox/doca/applications/VERSION` → `version.applications_version`
 3. `doca_caps --version` → `version.doca_caps`
 4. `doca_caps --list-devs` → `devices` array (PCIe address + kind + representor)
-5. Find `doca-common.pc` first: if `find /opt/mellanox/doca -name doca-common.pc -print -quit` is empty, stop, surface the partial-install gap, and route to `doca-setup`; never expand an empty glob. Otherwise set `PCDIR` to its directory and run `for pc in "$PCDIR"/*.pc; do m="${pc##*/}"; pkg-config --exists "${m%.pc}" && echo "$pc"; done` → `libraries` array. If `PCDIR` is not a directory or no module resolves, surface the gap and route to `doca-setup`. `PCDIR` is commonly `/opt/mellanox/doca/lib/<arch>-linux-gnu/pkgconfig` on DOCA 3.3+, or `/opt/mellanox/doca/infrastructure/lib/pkgconfig` on legacy / split-profile installs.
+5. Find `doca-common.pc` first: if `find /opt/mellanox/doca -name doca-common.pc -print -quit` is empty, stop, surface the partial-install gap, and route to `doca-setup`; never expand an empty glob. Otherwise set `PCDIR` to its directory and run `for pc in "$PCDIR"/*.pc; do m="${pc##*/}"; pkg-config --exists "${m%.pc}" && echo "$pc"; done` → `libraries` array. If `PCDIR` is not a directory or no module resolves, surface the gap and route to `doca-setup`. `PCDIR` is commonly `/opt/mellanox/doca/lib/<arch>-linux-gnu/pkgconfig` on DOCA 3.3+.
 6. `ls /opt/mellanox/doca/samples/` → `sample_paths` array
 7. `lsmod | grep -E '^mlx5_(core|ib)'` + `uname -r` → `drivers` object
-8. `cat /proc/meminfo | grep -i Huge` → `hugepages` object
+8. `grep -i Huge /proc/meminfo` → `hugepages` object
 9. `dmidecode -s system-product-name` (or `cat /proc/device-tree/model` on BlueField) → `host_kind`
 10. `mlxconfig -d <pcie> q INTERNAL_CPU_MODEL` → `bf_mode` (when `host_kind == bluefield`)
 
-### version-matrix.json schema
+Fields the steps above do not fill directly:
 
-**Detection probe:** `test -f <site version-matrix.json path>`.
+- `version.bfb` — on a BlueField (`host_kind == bluefield`), `bfver`
+  plus `cat /etc/mlnx-release` (the BFB leg of the
+  `doca-version/SKILL.md` detection chain). On a
+  host, or when neither command is available, set `null` and say the
+  BFB leg was not observable from this side.
+- `version.consistent` — never guess: apply the four-way match rule
+  from `doca-version CAPABILITIES.md ## Version compatibility` to the
+  collected strings. If any leg is `null`/unavailable, set
+  `consistent` to `null` (not determinable) rather than `true`, and
+  list the missing legs in `version.consistency_note`.
+- `devices[].name` / `state` / `mtu` — `ip -j link` (interface name,
+  `operstate`, `mtu`) matched to the PCIe address via
+  `readlink /sys/class/net/<if>/device`; functions with no netdev get
+  `state: unknown` and the MTU is reported as unavailable.
+- `hugepages.mount_point` — `mount | grep hugetlbfs` (`null` when no
+  hugetlbfs mount exists); per-size counts can also be read from
+  `/sys/kernel/mm/hugepages/hugepages-*/free_hugepages` when
+  `/proc/meminfo` shows only the default size.
+- `bf_mode` when `mlxconfig` is unavailable or not approved to run
+  with privilege (rule 7) — report `bf_mode` as unavailable with the
+  reason; do not infer it.
+
+Any field that no command can fill is reported as unavailable with
+the reason, never filled with a default. Before pasting the collected
+report anywhere shared, redact hostnames, serial numbers, and any
+credentials or tokens that appear in command output; keep PCIe
+addresses and version strings.
+
+### capability-availability table schema
+
+**Detection probe:** `test -f <site capability-availability table path>`
+(a hypothetical site-maintained JSON file).
 
 **Top-level shape (JSON object):**
 
@@ -214,9 +255,18 @@ the same answer):
    user's host; if it is older than the *“available since”* line,
    the capability is not on this install regardless of the docs.
 
+The version cross-check in step 4 is **not** a "double check" of the
+structured output (agent behavior contract step 2) — it applies on
+both paths. When the structured table validated, still compare the
+row's `min_doca_version` / `max_doca_version` against the installed
+`pkg-config --modversion doca-<library>` (normalized per
+`doca-version CAPABILITIES.md ## Version compatibility`) before saying
+the capability is available on this host. The table answers *"since
+which release"*; only the installed version answers *"on this host"*.
+
 ### capability-snapshot schema
 
-**Detection probe:** `command -v doca-capability-snapshot`.
+**Detection probe:** `command -v <site capability-snapshot helper>`.
 
 **Top-level shape (JSON object):**
 
@@ -237,11 +287,16 @@ the same answer):
 
 ### validate-before-commit schema
 
-**Detection probe:** `command -v doca-validate`. A library-specific
+**Detection probe:** `command -v <site validate helper>`. Use the
+site helper only if its own documentation states it is read-only (no
+create / commit / submit side effects); if that cannot be confirmed,
+treat the helper as unusable, report `result: skip` with that reason,
+and follow the manual chain. A library-specific
 constructor-time validation surface is not a detection probe and may
 mutate state. The public Flow header ships no `doca_flow_pipe_validate`
 symbol: never invent one, and never use `doca_flow_pipe_create` to test
-for the helper.
+for the helper or as a try-run pre-check: it is a mutating call that
+creates the pipe, so the answer to "can I try-run create?" is no.
 
 **Top-level shape (JSON object):**
 
@@ -260,9 +315,14 @@ for the helper.
    `_create` are not read-only validators. In particular,
    `doca_flow_pipe_create` belongs to `doca-flow TASKS.md ## test`
    after its preconditions; never invoke it as a pre-commit probe.
-   If the caller requires read-only validation and the API exposes
-   no dedicated validator, report `result: skip`, route to the
-   per-library `## test` workflow, and stop (skip steps 2 and 3).
+   Validation under this schema is always read-only. Branches:
+   - **Dedicated read-only validator exists** → continue to step 2.
+   - **No dedicated validator** (only constructor-time checks) →
+     report `result: skip` with reason *"no read-only validator in
+     this library"*, route to the per-library `## test` workflow, and
+     stop (skip steps 2 and 3).
+   - **Cannot tell** (header / skill does not say) → treat as *no
+     dedicated validator*; never probe by calling a candidate symbol.
 2. Invoke that read-only validator (never a mutating `_create`)
    before any commit / create / submit call.
 3. Map outcomes deliberately: `DOCA_ERROR_INVALID_VALUE` and
@@ -272,25 +332,27 @@ for the helper.
    remediation in a `checks` entry. Never turn an inability to run
    validation into a spec failure.
 
-### collect-host-state and collect-dpu-state schemas
+### host-state and DPU-state schemas
 
-Select the helper for the side where commands execute: host uses
-`doca-collect-host-state`; BlueField uses `doca-collect-dpu-state`.
+Select the helper for the side where commands execute: a site-provided
+host-state helper on the host, a DPU-state helper on BlueField.
 Both being present does not imply cross-side access; for a diff,
 collect independently on each side and compare.
 
-**Detection probes:** `command -v doca-collect-host-state` (host) /
-`command -v doca-collect-dpu-state` (BlueField).
+**Detection probes:** `command -v <site host-state helper>` (host) /
+`command -v <site DPU-state helper>` (BlueField).
 
 **Top-level shape (JSON object), shared by both:**
 
+| Field | Type | Notes |
+| --- | --- | --- |
 | `side` | string | `host` \| `dpu` |
 | `doca_version` | string | `doca_caps --version` |
-| `firmware_version` | string | `flint -d <pcie> q` output (sudo) |
+| `firmware_version` | string | `flint -d <pcie> q` output (sudo). When several devices are present this is the common version if all match, otherwise the literal `mixed`; the per-device value lives in `devices[].firmware_version` |
 | `kernel_version` | string | `uname -r` |
 | `mlx5_modules` | array of string | loaded `mlx5_*` modules |
 | `bf_mode` | string \| null | `smartnic` \| `dpu` \| `switch` \| null |
-| `devices` | array of object | per-PCIe-function: `pcie_address`, `kind` (`PF` \| `VF` \| `SF`), `state`, `mtu`, `representor_of` |
+| `devices` | array of object | per-PCIe-function: `pcie_address`, `kind` (`PF` \| `VF` \| `SF`), `state`, `mtu`, `representor_of`, `firmware_version` (string \| null; null for functions `flint` was not run against) |
 
 **Manual fallback chain (per side):**
 
@@ -300,7 +362,9 @@ collect independently on each side and compare.
 4. `devlink dev show` + `lspci | grep Mellanox` + `ip -j link` →
    enumerate `devices` and PCIe addresses
 5. For each discovered PCIe target, `flint -d <pcie> q` via the
-   approved privileged channel → `firmware_version`
+   approved privileged channel → `devices[].firmware_version`; derive
+   the top-level `firmware_version` (common value or `mixed`). If no
+   privileged channel exists, report firmware as unavailable (rule 7)
 6. On a discovered BlueField target, `mlxconfig -d <pcie> q
    INTERNAL_CPU_MODEL` → `bf_mode`
 

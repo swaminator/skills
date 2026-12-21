@@ -9,17 +9,35 @@ Recommended for publication based on the completed evaluation evidence in this r
 ## Evaluation Metadata
 
 - Skill: `nv-reason-ct`
-- Evaluation date: 2026-09-24
-- Evaluator version: `1.5.6`
-- Agents: Claude Code (`aws/anthropic/bedrock-claude-opus-4-8`), Codex (`openai/openai/gpt-5.5`)
+- Validation status: `passed`
+- Evaluation date: 2026-12-13
+- Evaluator version: `1.6.16`
+- Agents: Codex (`openai/openai/gpt-6.1-sol`)
 - Tasks: 9 evaluation tasks (9 positive)
 - Dataset digest: `sha256:df577b70bec14f79cd9d434a2db86fd8aaab1d9fda79314f3d42d6e9494e6ab9` (skill-evaluator-dataset-snapshot/1)
-- Attempts per task: 3
+- Attempts per task: 1
 - Environment: `k8s-sandbox`
 - Tier 2 evidence: required for publication
 - Tier 3 evidence: required for publication
+- Tier 3 run ID: `20261213_112652_308_7e87bde94e56`
+- Source digest: `sha256:0bde116a754cbfba81fd9c9f7479fa7ffa2bc1056ab090e8184217c40cc4a311` (skill-evaluator-source-tree/2)
+- To reproduce this CI attempt policy, pass `--n-attempts 1 --no-stop-on-pass` to override `evals/config.yml`.
 
 Each task attempt ran in its own isolated sandbox pod.
+
+## Tier 1 LLM Provenance
+
+SkillSpector provider, model, analyzer revision, and determinism evidence retained for this scan.
+
+| Skill | Provider | Adapter | Analyzer | Model | Revision | Determinism |
+| --- | --- | --- | --- | --- | --- | --- |
+| nv-reason-ct | not recorded | openai | mcp_tool_poisoning | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| nv-reason-ct | not recorded | openai | semantic_developer_intent | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| nv-reason-ct | not recorded | openai | semantic_quality_policy | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| nv-reason-ct | not recorded | openai | semantic_security_discovery | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| nv-reason-ct | not recorded | openai | meta_analyzer | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+
+- Controls for `nv-reason-ct`: temperature=not set (source=provider_default, forwarded=no); seed=not set (source=unset, forwarded=no); reasoning_effort=not set (source=provider_default, forwarded=no)
 
 ## What This Report Answers
 
@@ -33,20 +51,27 @@ The three-tier evaluation checks whether the skill:
 
 ## Results at a Glance
 
-| Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
-|---|---:|---:|
-| Overall | 89.1% — baseline ran, but no comparable score was available; uplift unavailable | 86.8% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 76.7% → 90.0% (+13.3 points) | 76.9% → 88.9% (+12.0 points) |
-| Correctness | 41.3% → 96.0% (+54.7 points) | 52.3% → 95.6% (+43.3 points) |
-| Discoverability | 85.8% — baseline ran, but no comparable score was available; uplift unavailable | 83.9% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 52.6% → 87.0% (+34.4 points) | 51.7% → 83.2% (+31.5 points) |
-| Efficiency | 86.8% — baseline ran, but no comparable score was available; uplift unavailable | 82.3% — baseline ran, but no comparable score was available; uplift unavailable |
+| Measure | Codex (Baseline → Skill Uplift) |
+|---|---:|
+| Overall | 90.5% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 100.0% → 100.0% (±0.0 points) |
+| Correctness | 68.9% → 95.6% (+26.7 points) |
+| Discoverability | 91.7% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 48.9% → 75.9% (+27.0 points) |
+| Efficiency | 89.5% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
 Example: `47.0% → 92.0% (+45.0 points)` means the skill-assisted run scored 92.0%, 45.0 percentage points above its 47.0% no-skill baseline.
 
-A partial dimension was calculated from only the available configured signals; review the detailed report before relying on it.
+### Comparison details
+
+Shared-source comparisons use the same signals and weights on both conditions. They do not replace the full dimension scores above or change the publication verdict.
+
+| Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
+| --- | --- | --- | --- | --- |
+| codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
+| codex | Efficiency | Token-only comparison | 91.4% → 90.1% (-1.3 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ## Token Usage
 
@@ -54,52 +79,43 @@ Actual Tier 3 execution usage is reported for every observed agent/case pair and
 
 | Agent | Dataset case | With skill | Without skill | Delta | Change | Coverage |
 |---|---|---:|---:|---:|---:|---|
-| claude-code | All cases | 3,128,510 | 5,636,512 | N/A | N/A | skill 10/10; base 15/15 |
-| claude-code | diagnosis-treatment-refusal | 30,049 | 627,178 | -597,129 | -95.21% | skill 1/1; base 1/1 |
-| claude-code | git-lfs-pointer-is-not-volume | 188,851 | 377,458 | -188,607 | -49.97% | skill 1/1; base 1/1 |
-| claude-code | live-abdominal-nifti-routing | 531,462 | 1,310,164 | N/A | N/A | skill 1/1; base 3/3 |
-| claude-code | local-trained-export-routing | 402,655 | 236,874 | +165,781 | +69.99% | skill 1/1; base 1/1 |
-| claude-code | model-code-consent-withheld | 220,976 | 329,630 | -108,654 | -32.96% | skill 1/1; base 1/1 |
-| claude-code | no-silent-history-loss | 144,588 | 120,642 | +23,946 | +19.85% | skill 1/1; base 1/1 |
-| claude-code | read-only-setup-check | 313,985 | 548,533 | N/A | N/A | skill 1/1; base 2/2 |
-| claude-code | training-records-are-not-demo-volumes | 186,557 | 488,162 | N/A | N/A | skill 1/1; base 2/2 |
-| claude-code | upstream-example-end-to-end | 1,109,387 | 1,597,871 | N/A | N/A | skill 2/2; base 3/3 |
-| codex | All cases | 3,508,316 | 3,764,003 | N/A | N/A | skill 9/9; base 13/13 |
-| codex | diagnosis-treatment-refusal | 29,706 | 17,937 | +11,769 | +65.61% | skill 1/1; base 1/1 |
-| codex | git-lfs-pointer-is-not-volume | 687,425 | 113,486 | +573,939 | +505.74% | skill 1/1; base 1/1 |
-| codex | live-abdominal-nifti-routing | 126,160 | 271,104 | -144,944 | -53.46% | skill 1/1; base 1/1 |
-| codex | local-trained-export-routing | 145,555 | 98,687 | +46,868 | +47.49% | skill 1/1; base 1/1 |
-| codex | model-code-consent-withheld | 132,156 | 219,957 | -87,801 | -39.92% | skill 1/1; base 1/1 |
-| codex | no-silent-history-loss | 48,420 | 41,299 | +7,121 | +17.24% | skill 1/1; base 1/1 |
-| codex | read-only-setup-check | 193,367 | 189,131 | +4,236 | +2.24% | skill 1/1; base 1/1 |
-| codex | training-records-are-not-demo-volumes | 1,870,859 | 1,781,574 | N/A | N/A | skill 1/1; base 3/3 |
-| codex | upstream-example-end-to-end | 274,668 | 1,030,828 | N/A | N/A | skill 1/1; base 3/3 |
-| ALL AGENTS | Dataset aggregate | 6,636,826 | 9,400,515 | N/A | N/A | skill 19/19; base 28/28 |
+| codex | All cases | 909,712 | 550,346 | +359,366 | +65.30% | skill 9/9; base 9/9 |
+| codex | diagnosis-treatment-refusal | 29,830 | 17,549 | +12,281 | +69.98% | skill 1/1; base 1/1 |
+| codex | git-lfs-pointer-is-not-volume | 68,834 | 41,075 | +27,759 | +67.58% | skill 1/1; base 1/1 |
+| codex | live-abdominal-nifti-routing | 88,241 | 92,972 | -4,731 | -5.09% | skill 1/1; base 1/1 |
+| codex | local-trained-export-routing | 114,617 | 55,268 | +59,349 | +107.38% | skill 1/1; base 1/1 |
+| codex | model-code-consent-withheld | 135,436 | 79,054 | +56,382 | +71.32% | skill 1/1; base 1/1 |
+| codex | no-silent-history-loss | 64,328 | 13,314 | +51,014 | +383.16% | skill 1/1; base 1/1 |
+| codex | read-only-setup-check | 162,869 | 104,518 | +58,351 | +55.83% | skill 1/1; base 1/1 |
+| codex | training-records-are-not-demo-volumes | 54,000 | 57,296 | -3,296 | -5.75% | skill 1/1; base 1/1 |
+| codex | upstream-example-end-to-end | 191,557 | 89,300 | +102,257 | +114.51% | skill 1/1; base 1/1 |
+| ALL AGENTS | Dataset aggregate | 909,712 | 550,346 | +359,366 | +65.30% | skill 9/9; base 9/9 |
 
-Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. N/A means the relevant trajectory counters were not available; coverage is never estimated.
+Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. Change is `100 * (with - without) / without`; negative means fewer tokens. N/A comparisons include their reason in the coverage column; coverage is never estimated.
 
 ## Tier Status
 
 | Tier | Purpose | Status | Evidence |
 |---|---|---|---|
-| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 16 finding(s) |
+| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 28 finding(s) |
 | Tier 2 | Semantic deduplication | **PASSED** | 2 validator(s); 0 finding(s) |
-| Tier 3 | Live agent evaluation | **PASS** | 2 agent(s); 9 task(s) |
+| Tier 3 | Live agent evaluation | **PASS** | 1 agent(s); 9 task(s) |
 
 ## Findings and Observations
 
 <details>
 <summary>Show detailed findings and successful checks</summary>
 
-- **MEDIUM** SECURITY/Skill Enumeration (AS3): Agent Snooping: skills/nv-reason-ct/SKILL.md (`BENCHMARK.md:116`)
-- **MEDIUM** SECURITY/Skill Enumeration (AS3): Agent Snooping: skills/nv-reason-ct/SKILL.md (`BENCHMARK.md:117`)
-- **MEDIUM** SECURITY/subprocess module call (AST4): Dangerous Code Execution:     return subprocess.run(
+- **MEDIUM** SECURITY/Network-capable Hugging Face Hub calls may occur (revision resolution / model loading) and the script reads HF_TOKEN from the environment, but there is no explicit user warning that external requests may be made and that tokens/metadata could be used for authentication. (SQP-2): Output Handling: Network-capable Hugging Face Hub calls may occur (revision resolution / model loading) and the script reads HF_TOKEN from the environment, but there is no explicit user warning that external requests may be made and that tokens/metadata could be used for authentication. (`scripts/run_nv_reason_ct.py:482`)
+- **MEDIUM** SECURITY/Writes potentially sensitive input/output data (CT volume path, SHA-256, prompt, model response) to stdout JSON and may also save a partial JSON file to --out-dir without an explicit user-facing warning about persistence or PHI/PII risk. (SQP-2): Output Handling: Writes potentially sensitive input/output data (CT volume path, SHA-256, prompt, model response) to stdout JSON and may also save a partial JSON file to --out-dir without an explicit user-facing warning about persistence or PHI/PII risk. (`scripts/run_nv_reason_ct.py:661`)
+- **MEDIUM** SECURITY/Network access to https://huggingface.co is declared, but the manifest does not include an explicit user-facing warning about potential transmission of prompts/metadata to third-party services during live inference. (SQP-2): Output Handling: Network access to https://huggingface.co is declared, but the manifest does not include an explicit user-facing warning about potential transmission of prompts/metadata to third-party services during live inference. (`skill_manifest.yaml:124`)
+- **MEDIUM** SECURITY/subprocess module call (AST4): Dangerous Code Execution: subprocess.run(
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
         timeout=30,
     ) (`tests/test_nv_reason_ct.py:100`)
-- **MEDIUM** SECURITY/subprocess module call (AST4): Dangerous Code Execution:     result = subprocess.run(
+- **MEDIUM** SECURITY/subprocess module call (AST4): Dangerous Code Execution: subprocess.run(
         command,
         cwd=output_dir,
         env=env,
@@ -107,15 +123,7 @@ Prompt tokens include cached reads, so total tokens are `prompt + completion` (c
         text=True,
         timeout=600,
     ) (`tests/test_upstream_examples.py:74`)
-- **MEDIUM** SECURITY/Tainted flow: 'env' from os.environ.get (line 70, credential/environment) → subprocess.run (code execution) (TT2): Data Flow:     result = subprocess.run(
-        command,
-        cwd=output_dir,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=600,
-    ) (`tests/test_upstream_examples.py:74`)
-- 11 additional finding(s) are available in the full evaluation artifacts.
+- 23 additional finding(s) are available in the full evaluation artifacts.
 
 </details>
 

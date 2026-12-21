@@ -10,15 +10,18 @@ Recommended for publication based on the completed evaluation evidence in this r
 
 - Skill: `doca-firefly`
 - Validation status: `passed`
-- Evaluation date: 2026-10-28
-- Evaluator version: `1.6.2`
-- Agents: Claude Code (`aws/anthropic/bedrock-claude-opus-5-5`), Codex (`openai/openai/gpt-6.1-sol`)
+- Evaluation date: 2026-12-08
+- Evaluator version: `1.6.15`
+- Agents: Codex (`openai/openai/gpt-6.1-sol`)
 - Tasks: 4 evaluation tasks (3 positive, 1 negative)
-- Dataset digest: `sha256:507d57859a365707cbf6ff537ee239128427ca02a501116cbf00d3ab681150f7` (skill-evaluator-dataset-snapshot/1)
+- Dataset digest: `sha256:2ec95d4bc134a025210582329be50ebfe7f7d03cc6261a7077338bb3e4451afd` (skill-evaluator-dataset-snapshot/1)
 - Attempts per task: 1
 - Environment: `k8s-sandbox`
 - Tier 2 evidence: required for publication
 - Tier 3 evidence: required for publication
+- Tier 3 run ID: `20261208_100612_6750_f5e4d0998ccd`
+- Source digest: `sha256:820be4ede343bda467217773b3a48e31936c824e2da8bffcbf027852e3ec4875` (skill-evaluator-source-tree/2)
+- To reproduce this CI attempt policy, pass `--n-attempts 1 --no-stop-on-pass` to override `evals/config.yml`.
 
 Each task attempt ran in its own isolated sandbox pod.
 
@@ -28,11 +31,11 @@ SkillSpector provider, model, analyzer revision, and determinism evidence retain
 
 | Skill | Provider | Adapter | Analyzer | Model | Revision | Determinism |
 | --- | --- | --- | --- | --- | --- | --- |
-| doca-firefly | nv_inference | openai | mcp_tool_poisoning | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-firefly | nv_inference | openai | semantic_developer_intent | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-firefly | nv_inference | openai | semantic_quality_policy | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-firefly | nv_inference | openai | semantic_security_discovery | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-firefly | nv_inference | openai | meta_analyzer | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
+| doca-firefly | not recorded | openai | mcp_tool_poisoning | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-firefly | not recorded | openai | semantic_developer_intent | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-firefly | not recorded | openai | semantic_quality_policy | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-firefly | not recorded | openai | semantic_security_discovery | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-firefly | not recorded | openai | meta_analyzer | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
 
 - Controls for `doca-firefly`: temperature=not set (source=provider_default, forwarded=no); seed=not set (source=unset, forwarded=no); reasoning_effort=not set (source=provider_default, forwarded=no)
 
@@ -48,14 +51,14 @@ The three-tier evaluation checks whether the skill:
 
 ## Results at a Glance
 
-| Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
-|---|---:|---:|
-| Overall | 93.4% — baseline ran, but no comparable score was available; uplift unavailable | 91.4% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 100.0% → 100.0% (±0.0 points) | 87.5% → 100.0% (+12.5 points) |
-| Correctness | 50.0% → 100.0% (+50.0 points) | 75.0% → 90.0% (+15.0 points) |
-| Discoverability | 100.0% — baseline ran, but no comparable score was available; uplift unavailable | 93.3% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 50.0% → 87.5% (+37.5 points) | 62.5% → 100.0% (+37.5 points) |
-| Efficiency | 79.6% — baseline ran, but no comparable score was available; uplift unavailable | 73.9% — baseline ran, but no comparable score was available; uplift unavailable |
+| Measure | Codex (Baseline → Skill Uplift) |
+|---|---:|
+| Overall | 91.1% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 87.5% → 100.0% (+12.5 points) |
+| Correctness | 85.0% → 100.0% (+15.0 points) |
+| Discoverability | 95.0% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 66.7% → 95.8% (+29.1 points) |
+| Efficiency | 64.6% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
@@ -69,10 +72,8 @@ Shared-source comparisons use the same signals and weights on both conditions. T
 
 | Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
 | --- | --- | --- | --- | --- |
-| claude-code | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| claude-code | Efficiency | Token-only comparison | 98.2% → 93.2% (-5.0 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 | codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| codex | Efficiency | Token-only comparison | 86.1% → 85.6% (-0.5 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| codex | Efficiency | Token-only comparison | 82.4% → 83.9% (+1.5 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ## Token Usage
 
@@ -80,17 +81,12 @@ Actual Tier 3 execution usage is reported for every observed agent/case pair and
 
 | Agent | Dataset case | With skill | Without skill | Delta | Change | Coverage |
 |---|---|---:|---:|---:|---:|---|
-| claude-code | All cases | 700,066 | 289,173 | +410,893 | +142.09% | skill 4/4; base 4/4 |
-| claude-code | doca-firefly.explicit-positive.v1 | 220,339 | 72,663 | +147,676 | +203.23% | skill 1/1; base 1/1 |
-| claude-code | doca-firefly.implicit-positive.v1 | 277,178 | 72,923 | +204,255 | +280.10% | skill 1/1; base 1/1 |
-| claude-code | doca-firefly.implicit-positive.v2 | 166,341 | 72,214 | +94,127 | +130.34% | skill 1/1; base 1/1 |
-| claude-code | doca-firefly.negative.v1 | 36,208 | 71,373 | -35,165 | -49.27% | skill 1/1; base 1/1 |
-| codex | All cases | 374,650 | 253,480 | +121,170 | +47.80% | skill 4/4; base 4/4 |
-| codex | doca-firefly.explicit-positive.v1 | 107,848 | 132,915 | -25,067 | -18.86% | skill 1/1; base 1/1 |
-| codex | doca-firefly.implicit-positive.v1 | 126,766 | 40,560 | +86,206 | +212.54% | skill 1/1; base 1/1 |
-| codex | doca-firefly.implicit-positive.v2 | 105,649 | 58,249 | +47,400 | +81.37% | skill 1/1; base 1/1 |
-| codex | doca-firefly.negative.v1 | 34,387 | 21,756 | +12,631 | +58.06% | skill 1/1; base 1/1 |
-| ALL AGENTS | Dataset aggregate | 1,074,716 | 542,653 | +532,063 | +98.05% | skill 8/8; base 8/8 |
+| codex | All cases | 377,691 | 269,655 | +108,036 | +40.06% | skill 4/4; base 4/4 |
+| codex | doca-firefly.explicit-positive.v1 | 134,037 | 151,009 | -16,972 | -11.24% | skill 1/1; base 1/1 |
+| codex | doca-firefly.implicit-positive.v1 | 63,318 | 30,927 | +32,391 | +104.73% | skill 1/1; base 1/1 |
+| codex | doca-firefly.implicit-positive.v2 | 112,577 | 52,116 | +60,461 | +116.01% | skill 1/1; base 1/1 |
+| codex | doca-firefly.negative.v1 | 67,759 | 35,603 | +32,156 | +90.32% | skill 1/1; base 1/1 |
+| ALL AGENTS | Dataset aggregate | 377,691 | 269,655 | +108,036 | +40.06% | skill 4/4; base 4/4 |
 
 Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. Change is `100 * (with - without) / without`; negative means fewer tokens. N/A comparisons include their reason in the coverage column; coverage is never estimated.
 
@@ -98,21 +94,21 @@ Prompt tokens include cached reads, so total tokens are `prompt + completion` (c
 
 | Tier | Purpose | Status | Evidence |
 |---|---|---|---|
-| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 14 finding(s) |
-| Tier 2 | Semantic deduplication | **PASSED WITH OBSERVATIONS** | 2 validator(s); 1 finding(s) |
-| Tier 3 | Live agent evaluation | **PASS** | 2 agent(s); 4 task(s) |
+| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 20 finding(s) |
+| Tier 2 | Semantic deduplication | **PASSED** | 2 validator(s); 0 finding(s) |
+| Tier 3 | Live agent evaluation | **PASS** | 1 agent(s); 4 task(s) |
 
 ## Findings and Observations
 
 <details>
 <summary>Show detailed findings and successful checks</summary>
 
-- **CRITICAL** CONTENT_DEDUP/llm_error: LLM analysis failed for a content cluster (`skills/services/doca-firefly`)
 - **MEDIUM** QUALITY/quality_discoverability: Description uses first/second person (`skills/services/doca-firefly/SKILL.md`)
-- **MEDIUM** QUALITY/quality_efficiency: Instructions lack clear action verbs (`skills/services/doca-firefly/SKILL.md`)
 - **MEDIUM** SCHEMA/metadata_key_style: Metadata key 'doca_version' is not kebab-case (`skills/services/doca-firefly/SKILL.md`)
 - **MEDIUM** SCHEMA/folder_hierarchy: Unexpected nesting depth for general skill (`skills/services/doca-firefly`)
-- 10 additional finding(s) are available in the full evaluation artifacts.
+- **MEDIUM** SECURITY/Trigger condition is overly broad: instructs to trigger even when the user does not mention "DOCA Firefly" or "PTP" and provides only illustrative examples, which could cause unintended invocation for generic clock-drift/PTP/NTP issues. (SQP-1): Trigger Abuse: Trigger condition is overly broad: instructs to trigger even when the user does not mention "DOCA Firefly" or "PTP" and provides only illustrative examples, which could cause unintended invocation for generic clock-drift/PTP/NTP issues. (`SKILL.md:5`)
+- **MEDIUM** SECURITY/Trigger guidance is overly broad: instructs to use the skill even when the user does not mention key identifiers (“DOCA Firefly” or “PTP”), which can cause unintended invocation from loosely related timing/sync discussions. (SQP-1): Trigger Abuse: Trigger guidance is overly broad: instructs to use the skill even when the user does not mention key identifiers (“DOCA Firefly” or “PTP”), which can cause unintended invocation from loosely related timing/sync discussions. (`SKILLCARD.yaml:11`)
+- 15 additional finding(s) are available in the full evaluation artifacts.
 
 </details>
 
