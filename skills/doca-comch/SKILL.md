@@ -20,26 +20,35 @@ description: >
 metadata:
   author: NVIDIA <doca-feedback@nvidia.com>
   kind: library
-  doca_version: "3.5"
-  tags:
-    - doca
-    - comch
-    - comm-channel
+  doca_version: "3.6"
+  tags: "doca, comch, comm-channel"
 compatibility: >
-  Requires DOCA SDK installed at /opt/mellanox/doca on Linux
-  (Ubuntu 22.04/24.04 or RHEL/SLES) on a host + BlueField pair
-  (the Comch channel runs over the RoCE/IB protocol, not the
-  TCP/IP stack). Reads the user's
-  local install via `pkg-config doca-comch` (legacy
+  Requires DOCA SDK (a local install at /opt/mellanox/doca, the NGC DOCA
+  container, or a remote DOCA host) on Linux (Ubuntu 22.04/24.04 or
+  RHEL/SLES) on a host + BlueField pair (the Comch channel runs over the
+  RoCE/IB protocol, not the TCP/IP stack). On the user's DOCA host, reads
+  the user's local install via `pkg-config doca-comch` (legacy
   `doca-comm-channel` on installs <2.5) and inspects
-  /opt/mellanox/doca/{lib,include,samples,applications}.
-  The validation steps require a live DOCA install.
+  /opt/mellanox/doca/{lib,include,samples,applications}. The validation
+  steps require a live DOCA install.
 ---
 
 # DOCA Comch
 
+> **Host checks.** Commands here that inspect the user's DOCA host (listing or reading `/opt/mellanox/doca`, release files such as `/etc/mlnx-release` or `/etc/nvidia/bf-release`, `/dev/mst`) or reach the BlueField (RShim, SSH, BMC) are for that host. Run them yourself only if the user confirms you are on it; otherwise answer from this skill, give the commands for the user to run, and treat values you can't see as unknown.
+
 ## Examples
 
+- **"Nothing DOCA is installed yet / bring the BlueField up with a fresh
+  BFB."** — not Comch work. Install goes to `doca-setup`; any BFB or
+  firmware flash goes through the `doca-hardware-safety` pre-flight
+  (record the current state, keep out-of-band access, have a rollback
+  image). Say that pre-flight sentence whenever the answer mentions a BFB.
+- **Any configure, build, run or test answer starts with the version.**
+  Run `pkg-config --modversion doca-comch` and check it against
+  `doca_caps --version` (the doca-version four-way match) before claiming
+  any feature is available; then the device capability query on the
+  active `doca_devinfo` is the runtime authority.
 - **"Send a control message from host to BlueField over PCIe."** —
   this is in scope. Pick server (DPU) vs client (host) and stay
   on the Comch send/recv path; do not fall back to TCP.
@@ -51,7 +60,7 @@ compatibility: >
 
 Follow Loading order below. Open the tasks companion for configure /
 modify / debug. Open the capabilities companion for slow-path vs
-fast-path and the 2.5 rename. Do not open every companion file.
+fast-path and the 2.5 rename. Open only the companion the question needs; when it spans both (for example a capability check followed by a workflow), open both — that is expected.
 
 **Where to start:** This skill assumes DOCA is already installed and
 the user is doing **hands-on Comch work** on a BlueField + host
@@ -60,10 +69,10 @@ pair with DOCA. Open the tasks companion if the user wants to
 open the capabilities companion when the question is
 *what can Comch express* on this version. If the user has not
 installed DOCA yet, route to
-`doca-setup/SKILL.md` first. If the user is
+`doca-setup/SKILL.md` first (see the first example for BFB
+bring-up). If the user is
 asking *"is Comch even on this DOCA"* because the docs they read
-mention `doca-comm-channel`, route to
-## Version compatibility
+mention `doca-comm-channel`, route to ## Version compatibility
 for the 2.5 rename.
 
 ## Example questions this skill answers well
@@ -75,49 +84,38 @@ load-bearing piece — the worked example is a single instance.
 - **"How do I bring up a Comch channel between host and DPU?"** —
   worked example: *"server side on the DPU, client side on the
   host, exchange a first control message"*. Answered by the
-  role-selection + lifecycle workflow in
-  ## configure +
-  ## Capabilities and modes
+  role-selection + lifecycle workflow in ## configure + ## Capabilities and modes
   server-vs-client table.
 - **"How do I move bulk data over Comch with low CPU?"** — worked
   example: *"stream a 64 KiB chunk every 100 µs from the host
   driver to a DPU agent"*. Answered by the producer / consumer
-  fast-path described in
-  ## Capabilities and modes
-  + the channel-setup workflow in
-  ## configure
+  fast-path described in ## Capabilities and modes
+  + the channel-setup workflow in ## configure
   step 4, with the *"slow-path vs fast-path"* selection rule.
 - **"What is the maximum message size I can send?"** — worked
   example: *"can I send a 4 MiB control message in one shot?"*.
   Answered by the capability-query rule
-  (`doca_comch_cap_get_max_msg_size`) in
-  ## Capabilities and modes
-  + the property-set workflow in
-  ## modify.
+  (`doca_comch_cap_get_max_msg_size`) in ## Capabilities and modes
+  + the property-set workflow in ## modify.
 - **"Why doesn't the DPU side see the representor?"** — worked
   example: *"`doca_comch_server_create` returns
   `DOCA_ERROR_NOT_PERMITTED` on a freshly imaged BlueField"*.
-  Answered by the representor + permission overlay in
-  ## Safety policy
-  + the env-prep checklist in
-  ## configure step 1, which
+  Answered by the representor + permission overlay in ## Safety policy
+  + the env-prep checklist in ## configure step 1, which
   routes representor-side env questions to
   `doca-setup/SKILL.md`.
 - **"Is this Comch capability on my installed DOCA version?"** —
   worked example: *"is `doca_comch_producer` in DOCA 2.6.0, or do
   I still need the old slow-path API?"*. Answered by the
-  version-compatibility overlay in
-  ## Version compatibility,
+  version-compatibility overlay in ## Version compatibility,
   which cross-links the canonical detection chain in
   `doca-version/SKILL.md` and adds the
   Comch-specific 2.5 rename rule.
 - **"What does this `DOCA_ERROR_*` from a Comch call mean and
   which layer caused it?"** — worked example: *"`DOCA_ERROR_AGAIN`
   on submitting a `doca_comch_task_send` via `doca_task_submit`"*. Answered by the Comch
-  overlay on the cross-library taxonomy in
-  ## Error taxonomy
-  + the layered ladder in
-  ## debug that escalates to
+  overlay on the cross-library taxonomy in ## Error taxonomy
+  + the layered ladder in ## debug that escalates to
   `doca-debug/SKILL.md`.
 
 ## Audience
@@ -151,7 +149,8 @@ in any language. Concretely:
 - Configuring at least one of: a recv callback for slow-path
   messages, a producer for fast-path outbound data, a consumer for
   fast-path inbound data, before `doca_ctx_start()`.
-- Reading or setting comch properties via `doca_comch_set_*` and
+- Reading or setting comch properties via `doca_comch_server_set_*` /
+  `doca_comch_client_set_*` and
   `doca_comch_cap_get_*` — max message size, max number of
   clients (server side), producer / consumer queue sizing.
 - Establishing a connection between the two sides and reacting to
@@ -212,8 +211,7 @@ contain — and pull requests should not add:
   minimum-diff modification on them via the universal
   modify-a-sample workflow in
   `doca-programming-guide/SKILL.md`,
-  layered with the Comch-specific overrides in
-  ## modify.
+  layered with the Comch-specific overrides in ## modify.
 - **Standalone build manifests** (`meson.build`, `CMakeLists.txt`,
   `Cargo.toml`, …) parked inside the skill. The agent constructs
   the build manifest *in the user's project directory* against

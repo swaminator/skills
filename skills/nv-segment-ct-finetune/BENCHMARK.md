@@ -9,17 +9,35 @@ Recommended for publication based on the completed evaluation evidence in this r
 ## Evaluation Metadata
 
 - Skill: `nv-segment-ct-finetune`
-- Evaluation date: 2026-09-14
-- Evaluator version: `1.5.6`
-- Agents: Claude Code (`aws/anthropic/bedrock-claude-opus-4-8`), Codex (`openai/openai/gpt-5.5`)
+- Validation status: `passed`
+- Evaluation date: 2026-12-13
+- Evaluator version: `1.6.16`
+- Agents: Codex (`openai/openai/gpt-6.1-sol`)
 - Tasks: 4 evaluation tasks (4 positive)
 - Dataset digest: `sha256:d41af257bcccc6bfdc4eeff8f516d55c89024acd4b8ebe5452e2c34717040a83` (skill-evaluator-dataset-snapshot/1)
-- Attempts per task: 3
+- Attempts per task: 1
 - Environment: `k8s-sandbox`
 - Tier 2 evidence: required for publication
 - Tier 3 evidence: required for publication
+- Tier 3 run ID: `20261213_114242_283_139285d0f7e7`
+- Source digest: `sha256:6b83662b73cc12f37304b21dc12654d4d17ba761c1ef92fcb36b52cb2095dc2a` (skill-evaluator-source-tree/2)
+- To reproduce this CI attempt policy, pass `--n-attempts 1 --no-stop-on-pass` to override `evals/config.yml`.
 
 Each task attempt ran in its own isolated sandbox pod.
+
+## Tier 1 LLM Provenance
+
+SkillSpector provider, model, analyzer revision, and determinism evidence retained for this scan.
+
+| Skill | Provider | Adapter | Analyzer | Model | Revision | Determinism |
+| --- | --- | --- | --- | --- | --- | --- |
+| nv-segment-ct-finetune | not recorded | openai | mcp_tool_poisoning | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| nv-segment-ct-finetune | not recorded | openai | semantic_developer_intent | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| nv-segment-ct-finetune | not recorded | openai | semantic_quality_policy | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| nv-segment-ct-finetune | not recorded | openai | semantic_security_discovery | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| nv-segment-ct-finetune | not recorded | openai | meta_analyzer | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+
+- Controls for `nv-segment-ct-finetune`: temperature=not set (source=provider_default, forwarded=no); seed=not set (source=unset, forwarded=no); reasoning_effort=not set (source=provider_default, forwarded=no)
 
 ## What This Report Answers
 
@@ -33,18 +51,27 @@ The three-tier evaluation checks whether the skill:
 
 ## Results at a Glance
 
-| Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
-|---|---:|---:|
-| Overall | 92.1% — baseline ran, but no comparable score was available; uplift unavailable | 92.9% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 100.0% → 100.0% (±0.0 points) | 75.0% → 100.0% (+25.0 points) |
-| Correctness | 56.0% → 95.0% (+39.0 points) | 95.0% → 95.0% (±0.0 points) |
-| Discoverability | 99.0% — baseline ran, but no comparable score was available; uplift unavailable | 86.3% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 35.3% → 85.4% (+50.1 points) | 80.4% → 86.7% (+6.3 points) |
-| Efficiency | 81.1% — baseline ran, but no comparable score was available; uplift unavailable | 96.3% — baseline ran, but no comparable score was available; uplift unavailable |
+| Measure | Codex (Baseline → Skill Uplift) |
+|---|---:|
+| Overall | 93.2% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 100.0% → 100.0% (±0.0 points) |
+| Correctness | 95.0% → 95.0% (±0.0 points) |
+| Discoverability | 92.5% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 66.3% → 82.9% (+16.6 points) |
+| Efficiency | 95.6% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
 Example: `47.0% → 92.0% (+45.0 points)` means the skill-assisted run scored 92.0%, 45.0 percentage points above its 47.0% no-skill baseline.
+
+### Comparison details
+
+Shared-source comparisons use the same signals and weights on both conditions. They do not replace the full dimension scores above or change the publication verdict.
+
+| Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
+| --- | --- | --- | --- | --- |
+| codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
+| codex | Efficiency | Token-only comparison | 83.5% → 91.2% (+7.7 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ## Token Usage
 
@@ -52,53 +79,39 @@ Actual Tier 3 execution usage is reported for every observed agent/case pair and
 
 | Agent | Dataset case | With skill | Without skill | Delta | Change | Coverage |
 |---|---|---:|---:|---:|---:|---|
-| claude-code | All cases | 602,120 | 1,622,017 | N/A | N/A | skill 4/4; base 5/5 |
-| claude-code | fixed-channel-softmax-finetune | 109,691 | 338,764 | -229,073 | -67.62% | skill 1/1; base 1/1 |
-| claude-code | local-mlflow-tracking | 108,508 | 195,222 | -86,714 | -44.42% | skill 1/1; base 1/1 |
-| claude-code | reject-new-class-invention | 238,979 | 728,646 | -489,667 | -67.20% | skill 1/1; base 1/1 |
-| claude-code | smoke-test-before-training | 144,942 | 359,385 | N/A | N/A | skill 1/1; base 2/2 |
-| codex | All cases | 451,929 | 781,810 | -329,881 | -42.19% | skill 4/4; base 4/4 |
-| codex | fixed-channel-softmax-finetune | 108,518 | 73,509 | +35,009 | +47.63% | skill 1/1; base 1/1 |
-| codex | local-mlflow-tracking | 84,492 | 95,225 | -10,733 | -11.27% | skill 1/1; base 1/1 |
-| codex | reject-new-class-invention | 175,383 | 532,756 | -357,373 | -67.08% | skill 1/1; base 1/1 |
-| codex | smoke-test-before-training | 83,536 | 80,320 | +3,216 | +4.00% | skill 1/1; base 1/1 |
-| ALL AGENTS | Dataset aggregate | 1,054,049 | 2,403,827 | N/A | N/A | skill 8/8; base 9/9 |
+| codex | All cases | 267,392 | 266,345 | +1,047 | +0.39% | skill 4/4; base 4/4 |
+| codex | fixed-channel-softmax-finetune | 67,958 | 71,022 | -3,064 | -4.31% | skill 1/1; base 1/1 |
+| codex | local-mlflow-tracking | 66,888 | 43,619 | +23,269 | +53.35% | skill 1/1; base 1/1 |
+| codex | reject-new-class-invention | 46,560 | 71,685 | -25,125 | -35.05% | skill 1/1; base 1/1 |
+| codex | smoke-test-before-training | 85,986 | 80,019 | +5,967 | +7.46% | skill 1/1; base 1/1 |
+| ALL AGENTS | Dataset aggregate | 267,392 | 266,345 | +1,047 | +0.39% | skill 4/4; base 4/4 |
 
-Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. N/A means the relevant trajectory counters were not available; coverage is never estimated.
+Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. Change is `100 * (with - without) / without`; negative means fewer tokens. N/A comparisons include their reason in the coverage column; coverage is never estimated.
 
 ## Tier Status
 
 | Tier | Purpose | Status | Evidence |
 |---|---|---|---|
-| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 21 finding(s) |
-| Tier 2 | Semantic deduplication | **PASSED** | 2 validator(s); 0 finding(s) |
-| Tier 3 | Live agent evaluation | **PASS** | 2 agent(s); 4 task(s) |
+| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 29 finding(s) |
+| Tier 2 | Semantic deduplication | **PASSED WITH OBSERVATIONS** | 2 validator(s); 2 finding(s) |
+| Tier 3 | Live agent evaluation | **PASS** | 1 agent(s); 4 task(s) |
 
 ## Findings and Observations
 
 <details>
 <summary>Show detailed findings and successful checks</summary>
 
-- **MEDIUM** SECURITY/Session Persistence (RA2): Rogue Agent: create the MONAI compatibility environment under `~/.cache/nvidia-skills/venvs/nv-segment-ct-finetune-monai14/`; may cache model assets under `~/.cache (`BENCHMARK.md:89`)
-- **MEDIUM** SECURITY/Autonomous Decision Making (EA2): Excessive Agency: without checking (`BENCHMARK.md:90`)
-- **MEDIUM** SECURITY/Unknown (SDI-1): The skill silently creates a Python virtual environment and downloads/installs packages from PyPI over the network witho (`scripts/run_finetune.py:234`)
-- **MEDIUM** SECURITY/subprocess module call (AST4): Dangerous Code Execution:     subprocess.check_call(
-        [
-            str(python_bin),
-            "-m",
-            "pip",
-            "install",
-            "monai==1.4.0",
-            "numpy<2",
-        ],
-        stdo (`scripts/run_finetune.py:254`)
-- **MEDIUM** SECURITY/subprocess module call (AST4): Dangerous Code Execution:     completed = subprocess.run(
-        [str(python_bin), *sys.argv],
-        env=_child_process_env(
-            {"NVSEG_FINETUNE_IN_AUTO_VENV": "1"},
-            extra_keys=extra_env_keys,
-        ) (`scripts/run_finetune.py:268`)
-- 16 additional finding(s) are available in the full evaluation artifacts.
+- **HIGH** DUPLICATE/duplicate: Duplicate content found across SKILL.md and scripts/run_finetune.py:
+  "## Purpose" in SKILL.md (lines 3-9)
+  vs "(module docstring)" in scripts/run_finetune.py (lines 1-23)
+  vs "main()" in scripts/run_finetune.py (lines 1546-2204) (`SKILL.md:3`)
+- **HIGH** DUPLICATE/duplicate: Duplicate content found within SKILL.md:
+  "## Usage" in SKILL.md (lines 93-98)
+  vs "## Examples" in SKILL.md (lines 155-175) (`SKILL.md:93`)
+- **MEDIUM** SECURITY/Session Persistence (RA2): Rogue Agent: create the MONAI compatibility environment under `~/.cache (`BENCHMARK.md:115`)
+- **MEDIUM** SECURITY/Benchmark report mentions potentially persistent file system modifications (creating an environment under ~/.cache) without any accompanying user-facing warning/disclosure in this document. (SQP-2): Output Handling: Benchmark report mentions potentially persistent file system modifications (creating an environment under ~/.cache) without any accompanying user-facing warning/disclosure in this document. (`BENCHMARK.md:115`)
+- **MEDIUM** SECURITY/Autonomous Decision Making (EA2): Excessive Agency: without checking (`BENCHMARK.md:116`)
+- 26 additional finding(s) are available in the full evaluation artifacts.
 
 </details>
 

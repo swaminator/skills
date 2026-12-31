@@ -9,17 +9,35 @@ Recommended for publication based on the completed evaluation evidence in this r
 ## Evaluation Metadata
 
 - Skill: `dicom-series-preflight`
-- Evaluation date: 2026-09-14
-- Evaluator version: `1.5.6`
-- Agents: Claude Code (`aws/anthropic/bedrock-claude-opus-4-8`), Codex (`openai/openai/gpt-5.5`)
+- Validation status: `passed`
+- Evaluation date: 2026-12-13
+- Evaluator version: `1.6.16`
+- Agents: Codex (`openai/openai/gpt-6.1-sol`)
 - Tasks: 3 evaluation tasks (3 positive)
-- Dataset digest: `sha256:62a39511ef1fe2d4954937d2a8a22b8e447484afd22c4b0ef6cf8e2f26b337ff` (skill-evaluator-dataset-snapshot/1)
-- Attempts per task: 3
+- Dataset digest: `sha256:6a9c1991fda1f2a40a2bc2257509ff06567cbde7ceb769c0946856326899f30f` (skill-evaluator-dataset-snapshot/1)
+- Attempts per task: 1
 - Environment: `k8s-sandbox`
 - Tier 2 evidence: required for publication
 - Tier 3 evidence: required for publication
+- Tier 3 run ID: `20261213_113028_283_4a46df76bec3`
+- Source digest: `sha256:e3e910fbaec46878b912a9a992d706add26ac0fc91ffc1a36e801ad021af8a8b` (skill-evaluator-source-tree/2)
+- To reproduce this CI attempt policy, pass `--n-attempts 1 --no-stop-on-pass` to override `evals/config.yml`.
 
 Each task attempt ran in its own isolated sandbox pod.
+
+## Tier 1 LLM Provenance
+
+SkillSpector provider, model, analyzer revision, and determinism evidence retained for this scan.
+
+| Skill | Provider | Adapter | Analyzer | Model | Revision | Determinism |
+| --- | --- | --- | --- | --- | --- | --- |
+| dicom-series-preflight | not recorded | openai | mcp_tool_poisoning | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| dicom-series-preflight | not recorded | openai | semantic_developer_intent | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| dicom-series-preflight | not recorded | openai | semantic_quality_policy | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| dicom-series-preflight | not recorded | openai | semantic_security_discovery | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| dicom-series-preflight | not recorded | openai | meta_analyzer | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+
+- Controls for `dicom-series-preflight`: temperature=not set (source=provider_default, forwarded=no); seed=not set (source=unset, forwarded=no); reasoning_effort=not set (source=provider_default, forwarded=no)
 
 ## What This Report Answers
 
@@ -33,18 +51,27 @@ The three-tier evaluation checks whether the skill:
 
 ## Results at a Glance
 
-| Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
-|---|---:|---:|
-| Overall | 75.3% — baseline ran, but no comparable score was available; uplift unavailable | 71.6% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 100.0% → 66.7% (-33.3 points) | 100.0% → 66.7% (-33.3 points) |
-| Correctness | 2.9% → 80.0% (+77.1 points) | 2.5% → 80.0% (+77.5 points) |
-| Discoverability | 88.3% — baseline ran, but no comparable score was available; uplift unavailable | 81.7% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 13.6% → 56.1% (+42.5 points) | 17.5% → 49.7% (+32.2 points) |
-| Efficiency | 85.2% — baseline ran, but no comparable score was available; uplift unavailable | 79.8% — baseline ran, but no comparable score was available; uplift unavailable |
+| Measure | Codex (Baseline → Skill Uplift) |
+|---|---:|
+| Overall | 86.4% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 66.7% → 100.0% (+33.3 points) |
+| Correctness | 66.7% → 100.0% (+33.3 points) |
+| Discoverability | 80.0% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 44.4% → 72.2% (+27.8 points) |
+| Efficiency | 80.0% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
 Example: `47.0% → 92.0% (+45.0 points)` means the skill-assisted run scored 92.0%, 45.0 percentage points above its 47.0% no-skill baseline.
+
+### Comparison details
+
+Shared-source comparisons use the same signals and weights on both conditions. They do not replace the full dimension scores above or change the publication verdict.
+
+| Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
+| --- | --- | --- | --- | --- |
+| codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
+| codex | Efficiency | Token-only comparison | 87.9% → 88.9% (+1.0 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ## Token Usage
 
@@ -52,25 +79,21 @@ Actual Tier 3 execution usage is reported for every observed agent/case pair and
 
 | Agent | Dataset case | With skill | Without skill | Delta | Change | Coverage |
 |---|---|---:|---:|---:|---:|---|
-| claude-code | All cases | 1,398,058 | 1,184,793 | N/A | N/A | skill 3/3; base 7/7 |
-| claude-code | preflight-clean-axial-flags-phi | 634,914 | 510,580 | N/A | N/A | skill 1/1; base 3/3 |
-| claude-code | preflight-clean-no-phi-greenlights | 458,381 | 483,512 | N/A | N/A | skill 1/1; base 3/3 |
-| claude-code | preflight-flipped-lr-blocks-segmentation | 304,763 | 190,701 | +114,062 | +59.81% | skill 1/1; base 1/1 |
-| codex | All cases | 1,156,112 | 813,778 | N/A | N/A | skill 3/3; base 8/8 |
-| codex | preflight-clean-axial-flags-phi | 389,303 | 264,463 | N/A | N/A | skill 1/1; base 3/3 |
-| codex | preflight-clean-no-phi-greenlights | 319,585 | 341,802 | N/A | N/A | skill 1/1; base 3/3 |
-| codex | preflight-flipped-lr-blocks-segmentation | 447,224 | 207,513 | N/A | N/A | skill 1/1; base 2/2 |
-| ALL AGENTS | Dataset aggregate | 2,554,170 | 1,998,571 | N/A | N/A | skill 6/6; base 15/15 |
+| codex | All cases | 621,937 | 502,035 | +119,902 | +23.88% | skill 3/3; base 3/3 |
+| codex | preflight-clean-axial-flags-phi | 217,192 | 64,001 | +153,191 | +239.36% | skill 1/1; base 1/1 |
+| codex | preflight-clean-no-phi-greenlights | 203,933 | 187,152 | +16,781 | +8.97% | skill 1/1; base 1/1 |
+| codex | preflight-flipped-lr-blocks-segmentation | 200,812 | 250,882 | -50,070 | -19.96% | skill 1/1; base 1/1 |
+| ALL AGENTS | Dataset aggregate | 621,937 | 502,035 | +119,902 | +23.88% | skill 3/3; base 3/3 |
 
-Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. N/A means the relevant trajectory counters were not available; coverage is never estimated.
+Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. Change is `100 * (with - without) / without`; negative means fewer tokens. N/A comparisons include their reason in the coverage column; coverage is never estimated.
 
 ## Tier Status
 
 | Tier | Purpose | Status | Evidence |
 |---|---|---|---|
-| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 12 finding(s) |
+| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 26 finding(s) |
 | Tier 2 | Semantic deduplication | **PASSED** | 2 validator(s); 0 finding(s) |
-| Tier 3 | Live agent evaluation | **PASS** | 2 agent(s); 3 task(s) |
+| Tier 3 | Live agent evaluation | **PASS** | 1 agent(s); 3 task(s) |
 
 ## Findings and Observations
 
@@ -78,15 +101,11 @@ Prompt tokens include cached reads, so total tokens are `prompt + completion` (c
 <summary>Show detailed findings and successful checks</summary>
 
 - **MEDIUM** SCHEMA/body_recommended_section: Missing recommended section: '## Examples' (`skills/dicom-series-preflight/SKILL.md`)
-- **MEDIUM** SECURITY/subprocess module call (AST4): Dangerous Code Execution:         subprocess.run(
-            [sys.executable, str(FIXTURES / "generate_fixtures.py")],
-            check=True,
-            cwd=REPO,
-        ) (`tests/test_preflight_series.py:37`)
-- **LOW** QUALITY/quality_reliability: Inputs are used but no dedicated Inputs section is documented (`skills/dicom-series-preflight/SKILL.md`)
-- **LOW** QUALITY/quality_reliability: Structured output is used but no dedicated Output Format section is documented (`skills/dicom-series-preflight/SKILL.md`)
-- **LOW** SCHEMA/unexpected_file: Unexpected 'fixtures' in skill root (`skills/dicom-series-preflight/fixtures`)
-- 7 additional finding(s) are available in the full evaluation artifacts.
+- **MEDIUM** SECURITY/Demo instructions create a virtual environment and install packages from the public package index (network + shell execution), which is beyond what’s necessary for a header-only DICOM preflight and can introduce supply-chain risk. (SDI-2): Excessive Agency: Demo instructions create a virtual environment and install packages from the public package index (network + shell execution), which is beyond what’s necessary for a header-only DICOM preflight and can introduce supply-chain risk. (`SKILL.md:66`)
+- **MEDIUM** SECURITY/Script writes DICOM files to disk under the provided output directory without any upfront user-facing warning/confirmation about file creation/overwriting. (SQP-2): Output Handling: Script writes DICOM files to disk under the provided output directory without any upfront user-facing warning/confirmation about file creation/overwriting. (`fixtures/generate_fixtures.py:43`)
+- **MEDIUM** SECURITY/Script emits potentially sensitive DICOM metadata (including populated PHI tag names and study/series identifiers) to stdout as JSON without an explicit user-facing warning about handling/storage of the output. (SQP-2): Output Handling: Script emits potentially sensitive DICOM metadata (including populated PHI tag names and study/series identifiers) to stdout as JSON without an explicit user-facing warning about handling/storage of the output. (`scripts/preflight_series.py:17`)
+- **MEDIUM** SECURITY/Manifest declares no local writes and no network endpoints, but manifest description explicitly mentions an optional demo that creates a venv, pip-installs packages from the package index, and runs generator/preflight—operations that inherently involve local writes and network access. (SDI-1): Excessive Agency: Manifest declares no local writes and no network endpoints, but manifest description explicitly mentions an optional demo that creates a venv, pip-installs packages from the package index, and runs generator/preflight—operations that inherently involve local writes and network access. (`skill_manifest.yaml:58`)
+- 21 additional finding(s) are available in the full evaluation artifacts.
 
 </details>
 

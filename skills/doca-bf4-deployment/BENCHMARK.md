@@ -10,15 +10,18 @@ Recommended for publication based on the completed evaluation evidence in this r
 
 - Skill: `doca-bf4-deployment`
 - Validation status: `passed`
-- Evaluation date: 2026-10-28
-- Evaluator version: `1.6.2`
-- Agents: Claude Code (`aws/anthropic/bedrock-claude-opus-5-5`), Codex (`openai/openai/gpt-6.1-sol`)
+- Evaluation date: 2026-12-08
+- Evaluator version: `1.6.15`
+- Agents: Codex (`openai/openai/gpt-6.1-sol`)
 - Tasks: 3 evaluation tasks (2 positive, 1 negative)
-- Dataset digest: `sha256:996d3ac71b57df798b078aba9cd50c2ea2d75db29951a2bc5ab4e45b94c1028a` (skill-evaluator-dataset-snapshot/1)
+- Dataset digest: `sha256:418e8beff6ba9e0aa3349e92c1da9af57a7d42472e5a16cb386fe94917d912c6` (skill-evaluator-dataset-snapshot/1)
 - Attempts per task: 1
 - Environment: `k8s-sandbox`
 - Tier 2 evidence: required for publication
 - Tier 3 evidence: required for publication
+- Tier 3 run ID: `20261208_082549_605_d7f03bb3f9b6`
+- Source digest: `sha256:1d6afe70cf9bf24cdf3d207656b5d61ff2b90b727baf8186fdb07be1f8d52718` (skill-evaluator-source-tree/2)
+- To reproduce this CI attempt policy, pass `--n-attempts 1 --no-stop-on-pass` to override `evals/config.yml`.
 
 Each task attempt ran in its own isolated sandbox pod.
 
@@ -28,11 +31,11 @@ SkillSpector provider, model, analyzer revision, and determinism evidence retain
 
 | Skill | Provider | Adapter | Analyzer | Model | Revision | Determinism |
 | --- | --- | --- | --- | --- | --- | --- |
-| doca-bf4-deployment | nv_inference | openai | mcp_tool_poisoning | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-bf4-deployment | nv_inference | openai | semantic_developer_intent | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-bf4-deployment | nv_inference | openai | semantic_quality_policy | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-bf4-deployment | nv_inference | openai | semantic_security_discovery | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-bf4-deployment | nv_inference | openai | meta_analyzer | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
+| doca-bf4-deployment | not recorded | openai | mcp_tool_poisoning | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-bf4-deployment | not recorded | openai | semantic_developer_intent | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-bf4-deployment | not recorded | openai | semantic_quality_policy | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-bf4-deployment | not recorded | openai | semantic_security_discovery | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-bf4-deployment | not recorded | openai | meta_analyzer | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
 
 - Controls for `doca-bf4-deployment`: temperature=not set (source=provider_default, forwarded=no); seed=not set (source=unset, forwarded=no); reasoning_effort=not set (source=provider_default, forwarded=no)
 
@@ -48,14 +51,14 @@ The three-tier evaluation checks whether the skill:
 
 ## Results at a Glance
 
-| Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
-|---|---:|---:|
-| Overall | 99.7% — baseline ran, but no comparable score was available; uplift unavailable | 92.5% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 100.0% → 100.0% (±0.0 points) | 100.0% → 100.0% (±0.0 points) |
-| Correctness | 60.0% → 100.0% (+40.0 points) | 100.0% → 100.0% (±0.0 points) |
-| Discoverability | 100.0% — baseline ran, but no comparable score was available; uplift unavailable | 95.0% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 52.8% → 100.0% (+47.2 points) | 100.0% → 100.0% (±0.0 points) |
-| Efficiency | 98.5% — baseline ran, but no comparable score was available; uplift unavailable | 67.2% — baseline ran, but no comparable score was available; uplift unavailable |
+| Measure | Codex (Baseline → Skill Uplift) |
+|---|---:|
+| Overall | 89.9% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 100.0% → 100.0% (±0.0 points) |
+| Correctness | 93.3% → 93.3% (±0.0 points) |
+| Discoverability | 92.5% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 82.0% → 86.1% (+4.1 points) |
+| Efficiency | 77.3% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
@@ -69,10 +72,8 @@ Shared-source comparisons use the same signals and weights on both conditions. T
 
 | Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
 | --- | --- | --- | --- | --- |
-| claude-code | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| claude-code | Efficiency | Token-only comparison | 97.7% → 97.0% (-0.7 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 | codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| codex | Efficiency | Token-only comparison | 75.3% → 80.9% (+5.6 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| codex | Efficiency | Token-only comparison | 82.8% → 85.6% (+2.8 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ## Token Usage
 
@@ -80,15 +81,11 @@ Actual Tier 3 execution usage is reported for every observed agent/case pair and
 
 | Agent | Dataset case | With skill | Without skill | Delta | Change | Coverage |
 |---|---|---:|---:|---:|---:|---|
-| claude-code | All cases | 190,313 | 397,734 | -207,421 | -52.15% | skill 3/3; base 3/3 |
-| claude-code | doca-bf4-deployment.explicit-positive.v1 | 76,224 | 108,333 | -32,109 | -29.64% | skill 1/1; base 1/1 |
-| claude-code | doca-bf4-deployment.implicit-positive.v1 | 76,263 | 144,463 | -68,200 | -47.21% | skill 1/1; base 1/1 |
-| claude-code | doca-bf4-deployment.negative.v1 | 37,826 | 144,938 | -107,112 | -73.90% | skill 1/1; base 1/1 |
-| codex | All cases | 274,753 | 225,350 | +49,403 | +21.92% | skill 3/3; base 3/3 |
-| codex | doca-bf4-deployment.explicit-positive.v1 | 120,250 | 69,914 | +50,336 | +72.00% | skill 1/1; base 1/1 |
-| codex | doca-bf4-deployment.implicit-positive.v1 | 114,903 | 99,360 | +15,543 | +15.64% | skill 1/1; base 1/1 |
-| codex | doca-bf4-deployment.negative.v1 | 39,600 | 56,076 | -16,476 | -29.38% | skill 1/1; base 1/1 |
-| ALL AGENTS | Dataset aggregate | 465,066 | 623,084 | -158,018 | -25.36% | skill 6/6; base 6/6 |
+| codex | All cases | 271,602 | 151,619 | +119,983 | +79.13% | skill 3/3; base 3/3 |
+| codex | doca-bf4-deployment.explicit-positive.v1 | 124,687 | 66,937 | +57,750 | +86.28% | skill 1/1; base 1/1 |
+| codex | doca-bf4-deployment.implicit-positive.v1 | 99,111 | 45,821 | +53,290 | +116.30% | skill 1/1; base 1/1 |
+| codex | doca-bf4-deployment.negative.v1 | 47,804 | 38,861 | +8,943 | +23.01% | skill 1/1; base 1/1 |
+| ALL AGENTS | Dataset aggregate | 271,602 | 151,619 | +119,983 | +79.13% | skill 3/3; base 3/3 |
 
 Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. Change is `100 * (with - without) / without`; negative means fewer tokens. N/A comparisons include their reason in the coverage column; coverage is never estimated.
 
@@ -96,23 +93,23 @@ Prompt tokens include cached reads, so total tokens are `prompt + completion` (c
 
 | Tier | Purpose | Status | Evidence |
 |---|---|---|---|
-| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 11 finding(s) |
-| Tier 2 | Semantic deduplication | **PASSED WITH OBSERVATIONS** | 2 validator(s); 2 finding(s) |
-| Tier 3 | Live agent evaluation | **PASS** | 2 agent(s); 3 task(s) |
+| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 13 finding(s) |
+| Tier 2 | Semantic deduplication | **PASSED WITH OBSERVATIONS** | 2 validator(s); 1 finding(s) |
+| Tier 3 | Live agent evaluation | **PASS** | 1 agent(s); 3 task(s) |
 
 ## Findings and Observations
 
 <details>
 <summary>Show detailed findings and successful checks</summary>
 
-- **CRITICAL** CONTENT_DEDUP/llm_error: LLM analysis failed for a content cluster (`skills/doca-bf4-deployment`)
-- **HIGH** DUPLICATE/duplicate: Duplicate content found across CAPABILITIES.md and TASKS.md:
-  "### PLDM firmware update — platform firmware components" in CAPABILITIES.md (lines 91-133)
-  vs "### pldm-firmware-update" in TASKS.md (lines 190-228) (`CAPABILITIES.md:91`)
+- **HIGH** DUPLICATE/duplicate: Duplicate content found across TASKS.md and references/details.md:
+  "## Deferred task verbs" in TASKS.md (lines 424-454)
+  vs "## Related skills" in references/details.md (lines 81-116) (`TASKS.md:424`)
 - **MEDIUM** QUALITY/quality_discoverability: Description uses first/second person (`skills/doca-bf4-deployment/SKILL.md`)
 - **MEDIUM** QUALITY/quality_efficiency: Deeply nested references in details.md (`skills/doca-bf4-deployment/SKILL.md`)
 - **MEDIUM** SCHEMA/metadata_key_style: Metadata key 'doca_version' is not kebab-case (`skills/doca-bf4-deployment/SKILL.md`)
-- 8 additional finding(s) are available in the full evaluation artifacts.
+- **MEDIUM** SECURITY/Trigger description includes broad/ambiguous phrasing (“Trigger on BlueField-4/BF4 bring-up phrasings even without 'BF4' … or preparing a BlueField-4 host”), which could overlap with general deployment/troubleshooting talk and lacks clear negative examples/boundaries for what should NOT invoke the skill. (SQP-1): Trigger Abuse: Trigger description includes broad/ambiguous phrasing (“Trigger on BlueField-4/BF4 bring-up phrasings even without 'BF4' … or preparing a BlueField-4 host”), which could overlap with general deployment/troubleshooting talk and lacks clear negative examples/boundaries for what should NOT invoke the skill. (`SKILL.md:14`)
+- 9 additional finding(s) are available in the full evaluation artifacts.
 
 </details>
 

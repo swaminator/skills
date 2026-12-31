@@ -35,12 +35,10 @@ This verb has two tracks because DOCA is a C ABI consumed from many languages. P
 
 The shipped DOCA samples and reference applications are C, built with meson. Your custom application uses the same shape.
 
-1. **Stage the build out-of-tree.** Never build into `/opt/mellanox/doca/`. Standard pattern:
+1. **Stage the build out-of-tree.** Never build into `/opt/mellanox/doca/`. Run the commands below only once `meson.build` declares the DOCA dependency (step 2) and the build flavor is chosen (step 3) — a copied shipped sample already has both; a new project does steps 2–3 first, then this. Standard pattern:
 
-   ```bash
-   meson /tmp/build-<project>
-   ninja -C /tmp/build-<project>
-   ```
+   - Configure the out-of-tree build directory: `meson /tmp/build-<project>`
+   - Compile it: `ninja -C /tmp/build-<project>`
 
 2. **Declare the DOCA dependency in `meson.build` via `pkg-config`.** Use the library's own `pkg-config` module name (`doca-flow`, `doca-rdma`, `doca-comch`, …) — not a hand-typed `-l...` flag list. The `pkg-config` module is the source of truth for include paths and link flags; hard-coded paths drift across releases.
 
@@ -99,13 +97,17 @@ the slots themselves.
 | Slot | What goes here | Class of value | Where it comes from |
 | --- | --- | --- | --- |
 | 1. Source sample | Identifier of the shipped sample being copied from (path under `/opt/mellanox/doca/samples/<library>/`) | filesystem path | The library skill's `## build` overlay (it names the smallest viable sample for each shape). |
-| 2. Sample contract (what it already does) | One-sentence summary of the sample's behavior verbatim from its source / README | textual | Reading the sample's `meson.build` and `*.c` files in the user's install. |
+| 2. Sample contract (what it already does) | One-sentence summary of the sample's behavior, written from the sample's own source; quote the sample's header comment or shipped README verbatim where it states the behavior | textual | Reading the sample's `meson.build` and `*.c` files (and any README shipped next to them) in the user's install. |
 | 3. Deltas from user intent | The minimum set of user-domain values that differ between the sample and what the user asked for. Each row: field name, what the sample has, what the user wants, where the user-side value comes from. | enumerated | The library skill's modify overlay (it lists which fields are typically the deltas for each sample shape); the user supplies the new values. |
 | 4. Boundaries (what stays verbatim) | The init / teardown / validate / error-handling calls and any DOCA-API call sequences kept untouched from the sample | enumerated | Always: every DOCA library call sequence. The library skill names which additional library-specific helpers are also "boundaries". |
 | 5. Verification plan | The validate-before-commit calls + the smallest meaningful runtime probe that proves the modification is correct on this hardware | procedure | [`## test`](#test) below + library-specific overlay. |
 
-The agent fills slots 1, 2, 4, 5 from the skill content (this skill +
-the library skill); slot 3 comes from the conversation with the user.
+The agent fills slots 1, 4, 5 from the skill content (this skill +
+the library skill); slot 2 only from the installed sample's own
+source (if the agent cannot read the user's install, the user pastes
+the sample's header comment / README, otherwise slot 2 stays
+*unknown* — never paraphrased from memory); slot 3 comes from the
+conversation with the user.
 If slot 3 is empty after the conversation, the user has not actually
 asked for a custom app — they want to *run* the shipped sample, which
 is [`## run`](#run) below, not [`## modify`](#modify).
@@ -118,18 +120,16 @@ for a given sample shape.
 
 ### Steps (preconditions met)
 
-1. **Identify the source sample.** Use the smallest shipped sample that already does something close to what the user asked for. Confirm it builds clean ([`## build`](#build) above) and runs clean ([`## run`](#run) below) *before* any modification. The library skill names the right starting sample for common shapes; do not pick from memory.
+1. **Identify the source sample.** Use the smallest shipped sample that already does something close to what the user asked for. Confirm it builds clean ([`## build`](#build) above) and — when this environment has the hardware path the sample needs — runs clean ([`## run`](#run) below) *before* any modification. In a build-only environment (NGC container or a host without a usable device) the baseline is **build-only**: record that, and run the unmodified sample first once the user reaches a hardware path. The library skill names the right starting sample for common shapes; do not pick from memory.
 
 2. **Read the actual contents of the sample.** Before describing the file, list it (`ls`) and read the `meson.build` plus each `.c`/`.h`. The shape of the sample on the user's installed version is the truth, not what an older release looked like or what a docs page describes.
 
 3. **Copy the sample out of `/opt/mellanox/doca/` into a writable location.**
 
-   ```bash
-   cp -r /opt/mellanox/doca/samples/<library>/<sample_name>/ ~/dev/my-first-<library>-app/
-   cd ~/dev/my-first-<library>-app/
-   ```
+   - Copy the shipped sample to a user-owned directory: `cp -r /opt/mellanox/doca/samples/<library>/<sample_name>/ ~/dev/my-first-<library>-app/`
+   - Work from the copy: `cd ~/dev/my-first-<library>-app/`
 
-   Never edit the install tree itself (`doca-setup CAPABILITIES.md ## Safety policy` (`doca-setup/CAPABILITIES.md#safety-policy`) item 1). The copy is the user's source code from this point forward. *Inside an NGC container*, mount a host directory at `cp` time (e.g. `docker run -v $HOME/dev:/work …`) so the modified copy persists when the container exits.
+   Never edit the install tree itself (`doca-setup CAPABILITIES.md ## Safety policy` (`doca-setup/CAPABILITIES.md#safety-policy`) item 1). The copy is the user's source code from this point forward. *Inside an NGC container*, mount a dedicated, empty host directory at `cp` time (e.g. `docker run -it -v $HOME/dev/doca-work:/work nvcr.io/nvidia/doca/doca:<tag-copied-from-the-NGC-Tags-page>`, picked per `doca-setup ### How to pick an NGC tag without guessing` (`doca-setup/TASKS.md#how-to-pick-an-ngc-tag-without-guessing`); never `$HOME` or a directory holding other projects) so the modified copy persists when the container exits.
 
 4. **Identify the *minimum* set of values to change in the copy.** Library-specific list lives in the library skill. For *every* library the recipe is the same shape: keep all init / teardown boilerplate; keep the validation calls; keep the error handling; only swap the small set of user-domain values. Every byte not changed is a byte not debugged.
 
@@ -169,7 +169,10 @@ for a given sample shape.
    item 2). Read the output. Only after the staged run succeeds may
    the user widen the scope. *NGC-container caveat:* the build half of
    this step works inside the container; the actual hardware-runtime
-   half does not — the container has no access to a real NIC / DPU.
+   half does not — the default NGC container has no access to a real
+   NIC / DPU unless the operator deliberately maps the devices in
+   (privileged / device pass-through, per the public container
+   documentation for that image).
    For runtime, the user has to graduate from Path 0 (container) to
    Path A or Path C in `doca-setup ## no-install` (`doca-setup/TASKS.md#no-install`).
 
@@ -224,12 +227,12 @@ The loop, library-agnostic:
    '----- spec changed since (1)?         -> back to (1) with the new spec
           env regression detected?        -> route to doca-setup ## test loop
           program-class fault remains?    -> route to ## debug below
-          all four iterations clean?      -> declare program ready to commit
+          all executed steps clean?       -> declare program ready to commit
 ```
 
 The four-step variant of the loop, in detail:
 
-1. **Validate the spec / configuration before commit.** Every DOCA library that programs hardware (Flow in particular) exposes a *validate* call separate from the *commit / start / program* call. Use validate first; never enter a commit path with an un-validated spec. This is the cross-library validate-before-commit rule from [CAPABILITIES.md ## Safety policy](CAPABILITIES.md#safety-policy). Library skills extend it with library-specific *what to validate*. **Loop:** if validate rejects, fix the spec and re-run *this step*; do not move to step 2 with a failing validate.
+1. **Validate the spec / configuration before commit.** Where the library provides a *validate* call separate from the *commit / start / program* call (Flow in particular), use validate first; where it does not, the capability query plus the configure-phase return codes are the pre-commit check — the library skill says which applies. never enter a commit path with an un-validated spec. This is the cross-library validate-before-commit rule from [CAPABILITIES.md ## Safety policy](CAPABILITIES.md#safety-policy). Library skills extend it with library-specific *what to validate*. **Loop:** if validate rejects, fix the spec and re-run *this step*; do not move to step 2 with a failing validate.
 
    Before validation, scan for unresolved runtime-affecting
    placeholders from [`## modify`](#modify) step 5. Their presence
@@ -241,13 +244,18 @@ The four-step variant of the loop, in detail:
 
 3. **Smoke-test by building and running one shipped sample first.** A *known-good* sample built and run cleanly is the cheapest end-to-end check that the install + your build env + your runtime preconditions are all healthy. Pick the smallest sample that exists for the library family the user cares about — the library skill names it. Inside an NGC container the build half is the meaningful check; the runtime half is reserved for a hardware path. **Loop:** if the shipped sample fails, the failure is almost certainly env-class — route to `doca-setup ## test` (`doca-setup/TASKS.md#test`); do not assume the library is broken until the canonical sample for that library runs cleanly.
 
-4. **Negative test.** Construct one deliberately failing input and confirm the library rejects it with the expected `DOCA_ERROR_*`. This is the cheapest way to detect a stale or wrong-version library before going live. **Loop:** if the negative test is *accepted* (library returns success on a known-bad input), that is a library-version / install bug — re-run version detection ([CAPABILITIES.md ## Version compatibility](CAPABILITIES.md#version-compatibility)) before believing any successful positive test from this session.
+4. **Negative test.** Construct one deliberately failing input and confirm the library rejects it with the expected `DOCA_ERROR_*`. This is the cheapest way to detect a stale or wrong-version library before going live. Run it only on an isolated, non-production context (its own object / port / queue, no live traffic); prefer an input the library skill documents as invalid (a NULL or out-of-range argument), and if no documented invalid input exists for this library and version, skip this step and record *negative test skipped — no documented invalid input*. If the call unexpectedly succeeds, stop and clean up before continuing: walk the universal lifecycle backwards from the phase the object reached (stop it if it was started, then destroy it; if it only reached create / configure, call the matching destroy for that phase) per [CAPABILITIES.md ## Capabilities and modes](CAPABILITIES.md#capabilities-and-modes), using the exact destroy / stop calls the library skill or installed header names. **Loop:** if the negative test is *accepted* (library returns success on a known-bad input), the evidence *points to* a stale or wrong-version library, but it can also mean the input is valid on this version or the library does not check that field at this phase — re-run version detection ([CAPABILITIES.md ## Version compatibility](CAPABILITIES.md#version-compatibility)) and re-check the input against the installed header before believing any successful positive test from this session; do not call it a library bug on this evidence alone.
 
 The loop terminates when one of:
 
-- All four iterations are clean in the same session against the same
-  spec ⇒ declare the program ready to commit; record the
-  validate/capability/sample/negative outputs as evidence.
+- All executed steps (1–4) are clean in the same session — a negative
+  test skipped per step 4 with its *skipped* record counts as clean — against the same
+  spec **and** the positive runtime probe from the [`## modify`](#modify)
+  slot 5 verification plan has passed at the smallest scope on a
+  hardware path ⇒ declare the program ready to commit; record the
+  validate/capability/sample/negative/probe outputs as evidence.
+  Without a hardware path, the status is **build-only verified**, not
+  ready to commit.
 - An env regression is detected at any iteration ⇒ hand off to
   `doca-setup ## test` (`doca-setup/TASKS.md#test`); restart this
   loop from the iteration that broke after the env is clean again.
@@ -258,13 +266,13 @@ The loop terminates when one of:
 
 Goal: when a DOCA program fails *after* the env is known healthy, walk the layered diagnosis tree top-down so the agent does not jump to library-internal code-fix recommendations against a symptom it can explain at a higher layer. This anchor is the **program-class half** of the layered debug ladder. The complementary **env-class half** lives in `doca-setup ## debug` (`doca-setup/TASKS.md#debug`). The **cross-cutting reference both halves escalate to** — the canonical layered ladder spanning install / version / build / link / runtime / program / driver, plus cross-cutting tooling (`gdb`, `valgrind`, `ldd`, `--sdk-log-level`, the `doca-<lib>-trace` build flavor, container introspection, core dumps) and the *Where to ask for help* escalation to the public Developer Forum — lives in `doca-debug ## debug` (`doca-debug/TASKS.md#debug`). Use this anchor for program-side specifics (lifecycle, `DOCA_ERROR_*`, `doca_error_get_descr()`); use `doca-debug ## debug` for the cross-cutting ladder shape and tooling.
 
-Investigation order — **always**:
+Investigation order — **always**. Capture first, interpret in order: as soon as any non-`DOCA_SUCCESS` return is seen, record `doca_error_get_descr()` for it (a read-only step, per [CAPABILITIES.md ## Error taxonomy](CAPABILITIES.md#error-taxonomy)); the layers below decide what that description means, and step 5 is where it is interpreted against the taxonomy.
 
 1. **Env layer (sanity check, then move on).** Re-run the env-class checks via `doca-setup ## debug` (`doca-setup/TASKS.md#debug`) layers 1–4 (install / version / build / runtime). Only continue here if those are clean; an env-class failure is not a programming bug.
 
 2. **Version layer (program-side).** `pkg-config --modversion doca-<library>` against the runtime `doca_caps --version`. Mismatch ⇒ partial upgrade or stale build env; reinstall consistently before code changes ([CAPABILITIES.md ## Version compatibility](CAPABILITIES.md#version-compatibility)).
 
-3. **Lifecycle order layer.** Did the program call the library's APIs in the Core order *create → configure → start → connect → use → stop → destroy* (`cfg-create` / `init` implement configure and finish before start)? Out-of-order calls produce `DOCA_ERROR_BAD_STATE`. The library skill names which specific calls map to which lifecycle phase.
+3. **Lifecycle order layer.** Did the program call the library's APIs in the Core order *create → configure → start → connect → use → stop → destroy* (`cfg-create` / `init` implement configure and finish before start)? Out-of-order calls produce `DOCA_ERROR_BAD_STATE`. The library skill names which specific calls map to which lifecycle phase. If the library is not yet identified (a generic `DOCA_ERROR_*` report), infer it from the failing call's symbol prefix (`doca_flow_*`, `doca_rdma_*`, `doca_comch_*`, …) or the `doca_error_get_descr()` output and log line around the failure, then route to that library skill; if it still cannot be identified, ask the user for the failing call before mapping phases.
 
 4. **Capability layer.** Did the program ask for a feature the active mode does not support? Re-run capability discovery from [`## configure`](#configure) step 4 and cross-check; an unsupported feature returns `DOCA_ERROR_NOT_SUPPORTED`. Code-side workarounds for `NOT_SUPPORTED` are almost always wrong — change intent, switch hardware/mode, or escalate.
 
@@ -344,7 +352,7 @@ treats as first-class:
 
 | Category | Stack shape | Representative artifacts |
 | --- | --- | --- |
-| `security` | DOCA App Shield, DOCA IPsec, packet inspection, file integrity, secure-channel patterns | `app_shield_agent`, `ipsec_security_gw`, `psp_gateway`, `secure_channel`, `yara_inspection`, APSH samples, file-integrity samples |
+| `security` | DOCA IPsec, packet inspection, file integrity, secure-channel patterns | `ipsec_security_gw`, `psp_gateway`, `secure_channel`, `file_integrity`, `east_west_overlay_encryption` |
 | `storage` | NVMe emulation, virtio-fs, storage path samples, NVMe-oF integration | `nvme_emulation`, `storage/*`, `virtiofs`, STA/NVMe-oF related samples |
 | `networking` | DOCA Flow, DOCA Eth, DOCA RDMA, DOCA Comch — line-rate or control-plane packet/RDMA path | `eth_l2_fwd`, `simple_fwd_vnf`, `switch`, `upf_accel`, `ip_frag`, Flow samples, RDMA samples, Comch samples |
 | `acceleration` | DOCA DMA, AES-GCM, SHA, Compress, Erasure Coding — offloading specific compute kernels | DMA samples, AES-GCM samples, SHA samples, Compress samples, Erasure Coding samples |
@@ -442,19 +450,18 @@ are out of scope for this target.
 
 ### known-sample-build-quirks
 
-A short, evidence-tagged list of build quirks the agent has seen
-in shipped DOCA samples / applications. Each row is reported AS A
+A short list of known build quirks in shipped DOCA samples /
+applications. Each row is reported AS A
 QUIRK in any sweep that hits it — the row exists so the agent does
 not classify a documented quirk as `fail-sdk-class` and lose
 operator trust by mis-reporting a workaround as an SDK fault.
 
 | Quirk | Evidence | Documented workaround |
 | --- | --- | --- |
-| `doca_storage_gga_offload_sbc_generator` needs `-llz4` at link time | The application's link step fails on `lz4_*` symbols (`undefined reference to LZ4_compress_*`) even though its meson target does not explicitly declare a `liblz4` dependency in some shipped versions; the linker needs `-llz4` added (or the meson dependency added back). | Either pass `LDFLAGS="$(pkg-config --libs liblz4)"` for the build invocation, OR (if the operator is modifying the sample, per [`## modify`](#modify)) add `dependency('liblz4')` to the meson target. Mark the result as `built-with-known-quirk` (rationale = "DOCA storage sample expected `lz4` dependency was not declared by the meson target in some shipped versions; explicit `-llz4` closes the gap"). Do NOT classify the original failure as `fail-sdk-class`; this is a sample-build-script quirk, not a DOCA SDK bug. The agent surfaces the workaround verbatim, does NOT bake the workaround into a script, and does not silently suppress the original error. |
+| The storage GGA offload SBC generator application needs `-llz4` at link time | The application's link step fails on `lz4_*` symbols (`undefined reference to LZ4_compress_*`) even though its meson target does not explicitly declare a `liblz4` dependency in some shipped versions; the linker needs `-llz4` added (or the meson dependency added back). | Either pass `LDFLAGS="$(pkg-config --libs liblz4)"` for the build invocation, OR (if the operator is modifying the sample, per [`## modify`](#modify)) add `dependency('liblz4')` to the meson target. Mark the result as `built-with-known-quirk` (rationale = "DOCA storage sample expected `lz4` dependency was not declared by the meson target in some shipped versions; explicit `-llz4` closes the gap"). Do NOT classify the original failure as `fail-sdk-class`; this is a sample-build-script quirk, not a DOCA SDK bug. The agent surfaces the workaround verbatim, does NOT bake the workaround into a script, and does not silently suppress the original error. |
 
-The list is intentionally small: the agent only adds a row when
-the quirk is *documented evidence in a real build log* AND the
-workaround has been *applied successfully*. The bundle does not
+The list is intentionally small: a row is added only for a known
+build quirk with a workaround that resolves it. The bundle does not
 fabricate quirks from memory; an unfamiliar build failure is
 reported as `fail-unknown` and surfaced verbatim, not silently
 mapped to a fabricated "quirk".
@@ -471,7 +478,7 @@ library-agnostic ones.
 | --- | --- | --- | --- |
 | Detect program version | `pkg-config --modversion doca-<library>` | [`## configure`](#configure) step 2 | Returns a version string identical to `doca_caps --version`. |
 | Detect program version | `pkg-config --modversion doca-common` | [`## configure`](#configure) step 2 | Returns the unified DOCA version; quote *this* for API-availability answers. |
-| Wire build (C/C++ Track 1) | `pkg-config --cflags doca-<library>` | [`## build`](#build) Track 1 step 2 | Returns `-I` flags rooted at `/opt/mellanox/doca/infrastructure/include`. |
+| Wire build (C/C++ Track 1) | `pkg-config --cflags doca-<library>` | [`## build`](#build) Track 1 step 2 | Returns `-I` flags rooted at `/opt/mellanox/doca/include`. |
 | Wire build (C/C++ Track 1) | `pkg-config --libs doca-<library>` | [`## build`](#build) Track 1 step 2 | Returns `-L /opt/mellanox/doca/lib/<arch>-linux-gnu -ldoca_<library>` (plus deps). |
 | Wire build (Track 2 FFI) | `pkg-config --cflags --libs doca-<library>` | [`## build`](#build) Track 2 step 1 | Same as above; binding tooling consumes both. |
 | Find samples on disk | `ls /opt/mellanox/doca/samples/<library>/` | [`## modify`](#modify) precondition table | Lists `meson.build` plus the sample subdirectories. |

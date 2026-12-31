@@ -19,27 +19,34 @@ description: >
 metadata:
   author: NVIDIA <doca-feedback@nvidia.com>
   kind: library
-  doca_version: "3.5"
-  tags:
-    - doca
-    - rmax
-    - rivermax
+  doca_version: "3.6"
+  tags: "doca, rmax, rivermax"
 compatibility: >
-  Requires DOCA SDK at /opt/mellanox/doca on Linux (Ubuntu 22.04/24.04
-  or RHEL/SLES) on the target BlueField DPU (DOCA Rivermax apps run only
+  Requires DOCA SDK (a local install at /opt/mellanox/doca, the NGC DOCA
+  container, or a remote DOCA host) on Linux (Ubuntu 22.04/24.04 or
+  RHEL/SLES) on the target BlueField DPU (DOCA Rivermax apps run only
   there), with `doca-sdk-rmax` from the DOCA repo AND a separately
-  obtained Rivermax license readable by the user. Reads
-  the local install via `pkg-config doca-rmax`; route Rivermax SDK
-  install/license questions to the public Rivermax guide. The validation
-  steps require a live DOCA install.
+  obtained Rivermax license readable by the user. Reads the local install
+  via `pkg-config doca-rmax`; route Rivermax SDK install/license
+  questions to the public Rivermax guide. The validation steps require a
+  live DOCA install.
 ---
 
 # DOCA Rivermax
 
+> **Host checks.** Commands here that inspect the user's DOCA host (listing or reading `/opt/mellanox/doca`, release files such as `/etc/mlnx-release` or `/etc/nvidia/bf-release`, `/dev/mst`) or reach the BlueField (RShim, SSH, BMC) are for that host. Run them yourself only if the user confirms you are on it; otherwise answer from this skill, give the commands for the user to run, and treat values you can't see as unknown.
+
 ## Examples
 
-- **"ST 2110 receive isn't getting frames."** — this is in
-  scope after Rivermax SDK + license are already present.
+- **Any configure, build, run or test answer starts with the version.**
+  Run `pkg-config --modversion doca-rmax` and check it against
+  `doca_caps --version` (the doca-version four-way match) before claiming
+  any feature is available; the Rivermax SDK version is a second axis on its own schedule; then the device capability query on the
+  active `doca_devinfo` is the runtime authority.
+- **"ST 2110 receive isn't getting frames" (stream started, zero rx
+  events, no error).** Check in order: the Rivermax license, the DOCA
+  Flow steering rule (fix in doca-flow), and that the `doca_eth_rxq` is
+  started (doca-eth).
 - **"How do I obtain / install the Rivermax SDK and its license?"** —
   out of scope for this skill. Say so, give no install or licensing
   steps, and route: DOCA packages to `doca-setup/SKILL.md`, the
@@ -49,12 +56,18 @@ compatibility: >
 - **"NOT_SUPPORTED from doca_rmax_init."** — run the
   `doca_rmax_get_*_supported` queries before changing stream
   setup.
+- **"NOT_SUPPORTED from a placement / timestamp setter."** The
+  `doca_rmax_get_*_supported` result on the active `doca_devinfo` is
+  final: pick a supported mode or other hardware/firmware; never retry.
 
 ## Instructions
 
 Follow Loading order below. Open the tasks companion for configure /
 stream / debug. Open the capabilities companion for Rivermax
-preconditions. Do not open every companion file.
+preconditions. Open only the companion the question needs; open both
+when the question spans both (for example a configure step that
+depends on the precondition matrix) — that is expected, not a
+violation.
 
 **Where to start:** This skill assumes DOCA is already installed on
 the target BlueField DPU (DOCA Rivermax apps run only on the target
@@ -92,10 +105,8 @@ single instance.
 - **"Can I even use `doca-rmax` on this host?"** — worked
   example: *"the public docs mention `doca-rmax`; is it
   usable without doing anything else?"*. Answered by the
-  Rivermax-SDK + license precondition rule in
-  ## Safety policy
-  + the env-prep checklist in
-  ## configure step 1, which
+  Rivermax-SDK + license precondition rule in ## Safety policy
+  + the env-prep checklist in ## configure step 1, which
   routes the install-side question to the public Rivermax guide
   via
   `doca-public-knowledge-map/SKILL.md`
@@ -104,25 +115,19 @@ single instance.
 - **"How do I set up a SMPTE ST 2110 video receive stream?"** —
   worked example: *"line up an inbound Rivermax stream on a
   representor of a BlueField port for first-run testing"*.
-  Answered by the per-stream object lifecycle in
-  ## configure +
-  ## Capabilities and modes
+  Answered by the per-stream object lifecycle in ## configure + ## Capabilities and modes
   input stream capability table.
 - **"Which `doca_rmax_get_*_supported` query do I have to call before
   picking a PTP clock or hardware packet-placement order?"** — worked
   example: *"can this device + this Rivermax install use
   ST 2110-20 sequence-number placement?"*. Answered by the
-  capability-query rule in
-  ## Capabilities and modes
-  + step 3 in
-  ## configure.
+  capability-query rule in ## Capabilities and modes
+  + step 3 in ## configure.
 - **"My stream is set up but no packets arrive — why?"** —
   worked example: *"the Rivermax stream object started cleanly
   but no recv events fire"*. Answered by the precondition matrix
-  in
-  ## Safety policy
-  + the env-prep checklist in
-  ## configure step 1, which
+  in ## Safety policy
+  + the env-prep checklist in ## configure step 1, which
   routes the steering side to
   `doca-flow/SKILL.md`, the queue side to
   `doca-eth/SKILL.md`, and the license side
@@ -131,10 +136,8 @@ single instance.
   device + my installed DOCA + my Rivermax SDK?"** — worked
   example: *"does this device + this Rivermax version advertise
   the PTP clock or placement mode I need"*. Answered by the capability-query
-  rule in
-  ## Capabilities and modes
-  + the version-and-device overlay in
-  ## Version compatibility,
+  rule in ## Capabilities and modes
+  + the version-and-device overlay in ## Version compatibility,
   which adds the *Rivermax-side version is a second axis* rule
   on top of the canonical DOCA version-handling chain in
   `doca-version/SKILL.md`.
@@ -142,10 +145,8 @@ single instance.
   which layer caused it?"** — worked example:
   *"`DOCA_ERROR_NOT_SUPPORTED` from `doca_rmax_init()`"*.
   Answered by the Rivermax overlay on the
-  cross-library taxonomy in
-  ## Error taxonomy
-  + the layered ladder in
-  ## debug that escalates to
+  cross-library taxonomy in ## Error taxonomy
+  + the layered ladder in ## debug that escalates to
   `doca-debug/SKILL.md`, and which preserves
   the installed header's call-specific mapping: init-time
   `_NOT_SUPPORTED` routes first to Rivermax SDK / license checks;
@@ -160,8 +161,9 @@ code calls `doca_rmax_*` (directly in C/C++, or through
 FFI/bindings from another language) to drive timing-precise
 media-over-IP streams (SMPTE ST 2110, real-time market data,
 high-throughput scientific instrument streams) on top of a
-separately-installed NVIDIA Rivermax SDK on a BlueField or
-ConnectX host. It is *not* for NVIDIA developers contributing to
+separately-installed NVIDIA Rivermax SDK on the target BlueField
+DPU (per the frontmatter, DOCA Rivermax apps run only there; a
+ConnectX-only host is not a supported target for this skill). It is *not* for NVIDIA developers contributing to
 DOCA Rivermax itself, and it is *not* for users who want
 best-effort packet I/O — for that, route to
 `doca-eth/SKILL.md` directly.
@@ -264,7 +266,7 @@ Rivermax-specific material lives in two companion files:
   underlying queue) at the right next skill, and a `Command
   appendix` of the recurring commands the agent reaches for.
 
-The skill assumes a host or BlueField where DOCA is already
+The skill assumes a target BlueField DPU where DOCA is already
 installed at the standard location, the NVIDIA Rivermax SDK is
 installed at its expected location with a valid license, and
 the user has the privileges their public install profile
@@ -289,8 +291,7 @@ contain — and pull requests should not add:
   prescribe a minimum-diff modification on them via the
   universal modify-a-sample workflow in
   `doca-programming-guide/SKILL.md`,
-  layered with the Rivermax-specific overrides in
-  ## modify.
+  layered with the Rivermax-specific overrides in ## modify.
 - **Standalone build manifests** (`meson.build`,
   `CMakeLists.txt`, `Cargo.toml`, …) parked inside the skill.
   The agent constructs the build manifest *in the user's
@@ -345,8 +346,8 @@ than *"Rivermax-integration-specific guidance"*.
   table when the user asks how to install Rivermax or its
   license.
 - `doca-setup/SKILL.md` — env preparation,
-  install verification, port-state checks (`devlink dev show`,
-  `ip link`), permission and group-membership requirements for
+  install verification, port-state checks (`ip link`,
+  `ethtool`), permission and group-membership requirements for
   opening a `doca_dev`. This skill assumes its preconditions
   are satisfied; the Rivermax-SDK + license preconditions are
   layered on top.

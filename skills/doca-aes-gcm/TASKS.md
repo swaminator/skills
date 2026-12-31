@@ -2,7 +2,7 @@
 
 **Where to start:** The verbs run `configure → build → modify → run
 → test → debug`. Skip ahead only when the user is already past a
-verb. The `## test` verb is an iterative loop (cap check →
+verb. After `## modify` changes source, rerun `## build` before `## run`. The `## test` verb is an iterative loop (cap check →
 known-vector round-trip → small-bulk → full-bulk → loop back if the
 key size or buffer sizing changed), not a one-shot pass — see the
 eval-loop overlay in `## test` below.
@@ -84,10 +84,12 @@ Steps the agent should walk the user through:
 7. **Sanity check before any task submission.** Confirm with the
    user: which task type(s), which key size, source-buffer size,
    destination-buffer size, where the key + IV + AAD come from.
-   Run a known-vector round-trip (a published AES-GCM test vector
-   from NIST GCMVS or RFC 5288) and verify the ciphertext + tag
-   match on encrypt and the plaintext recovers on decrypt before
-   any user data flows. If any step fails with a `DOCA_ERROR_*`,
+   Plan the known-vector check — a full round-trip, or only the
+   enabled direction for a one-direction context (a published AES-GCM test vector
+   from NIST GCMVS or RFC 5288): pick the vector and confirm the
+   shipped sample (or the user's binary) can take its key, IV and AAD.
+   It runs once, as `## run` step 2 / `## test` step 3, after
+   `## build` and before any user data flows; this step only prepares it. If any step fails with a `DOCA_ERROR_*`,
    route through the error taxonomy in
    [CAPABILITIES.md ## Error taxonomy](CAPABILITIES.md#error-taxonomy)
    before retrying.
@@ -148,7 +150,11 @@ line-by-line against the sample source they read on disk, and have
 the user paste back the result for validation. **Special hazard for
 AES-GCM modifications:** the agent must explicitly flag if any
 proposed diff includes hard-coded key bytes — that diff is unsafe
-to commit regardless of whether it builds.
+to commit regardless of whether it builds. Gate: do not accept the
+pasted diff until it reads the key from the user's key source
+(file, KMS or environment, never a literal), and after any accepted
+modification rebuild (`## build`) before the next `## run`; a run of
+the old binary does not test the change.
 
 ## run
 
@@ -163,11 +169,15 @@ Steps the agent should walk the user through:
    accelerator the user expects. Mismatched `doca_dev` selection
    (opening a NIC without AES-GCM accelerator support) returns
    `DOCA_ERROR_NOT_SUPPORTED` at task submit, not at open.
-2. **Run the known-vector round-trip first.** A binary that encrypts
-   + decrypts one short fixed input with a published key + IV + AAD
-   and compares both directions against the published expected
-   output is the cheapest correctness signal. Do not bulk-encrypt
-   or bulk-decrypt before this passes.
+2. **Run the known-vector check first, for the direction(s) the
+   context enables.** A binary that processes one short fixed input
+   with a published key + IV + AAD and compares against the published
+   expected output is the cheapest correctness signal. For an
+   encrypt+decrypt context run the full round-trip; for an
+   encrypt-only context compare ciphertext + tag only; for a
+   decrypt-only context decrypt the published ciphertext + tag and
+   compare the recovered plaintext only. Do not bulk-encrypt or
+   bulk-decrypt before the enabled direction(s) pass.
 3. **Capture the structured log.** Set `DOCA_LOG_LEVEL=trace` for
    the first run (see
    `doca-debug CAPABILITIES.md ## Observability` (`doca-debug/CAPABILITIES.md#observability`)).
@@ -179,8 +189,10 @@ Steps the agent should walk the user through:
    no completion events but doesn't error is almost always a missed
    `doca_pe_progress()` call. Confirm the progress engine is being
    driven on the main thread. For decrypt completions specifically,
-   inspect the per-completion result for the tag-verification
-   status before reading the plaintext.
+   inspect the per-completion `doca_error_t` status (error
+   callback + `DOCA_ERROR_IO_FAILED` or equivalent = tag failed; see
+   [CAPABILITIES.md ## Observability](CAPABILITIES.md#observability)
+   signal 2) before reading the plaintext.
 
 ## test
 
@@ -226,17 +238,20 @@ Iteration shape:
    [CAPABILITIES.md ## Safety policy](CAPABILITIES.md#safety-policy).
    Mismatches surface as `DOCA_ERROR_NOT_PERMITTED` on the first
    task submission, not at configure time.
-3. **Known-vector round-trip.** Encrypt one short fixed plaintext
-   with a published key + IV + AAD and compare the accelerator's
-   ciphertext + tag against the published expected ciphertext + tag
-   byte-for-byte. Then decrypt the published ciphertext + tag with
+3. **Known-vector check (direction-aware).** For each direction the
+   context enables: encrypt one short fixed plaintext with a
+   published key + IV + AAD and compare the accelerator's ciphertext
+   + tag against the published expected ciphertext + tag
+   byte-for-byte; and/or decrypt the published ciphertext + tag with
    the same key + IV + AAD and verify the plaintext recovers
-   byte-for-byte. If either direction differs, the configuration is
-   wrong — do not proceed to bulk input.
+   byte-for-byte. A context configured for only one task type runs
+   only that direction's half (the other half is reported as *not
+   applicable*, not skipped silently). If a run direction differs,
+   the configuration is wrong — do not proceed to bulk input.
 4. **Completion drain.** Confirm completion events arrive on the PE
    for every submitted task. *Submitted but no completion* is the
    most expensive class of bug to discover late; confirm it on the
-   known-vector round-trip before bulk submissions.
+   step-3 known-vector check before bulk submissions.
 5. **Bulk encrypt test.** If the user intends bulk encryption,
    submit a series of encrypt tasks (small inputs first, then sizes
    approaching `_task_encrypt_get_max_buf_size`) and verify the
@@ -247,7 +262,13 @@ Iteration shape:
    intends bulk decryption, submit the matching ciphertexts + tags
    and verify the plaintexts recover. Then submit ONE deliberately
    tampered ciphertext (flip a single bit) and verify the
-   completion reports a tag-verification failure. This validates
+   completion reports a tag-verification failure — i.e. the task
+   arrives in the decrypt *error* completion callback with a
+   `doca_error_t` status of `DOCA_ERROR_IO_FAILED` or an equivalent
+   device-reported error (read via `doca_task_get_status()`; confirm
+   in the installed `doca_pe.h`), per
+   [CAPABILITIES.md ## Observability](CAPABILITIES.md#observability)
+   signal 2. This validates
    that the agent's tag-check observability is wired up correctly —
    silently accepting a tampered ciphertext is the worst failure
    mode this library exposes.
@@ -274,10 +295,16 @@ Eval-loop overlay — why this is a loop, not a one-shot pass:
 Loop termination: an iteration kind is one row of the table above:
 capability re-check, permission fix, sizing fix, known-vector/AAD
 fix, completion drain, or queue-pressure fix. After each
-single-variable fix, re-capture that row's observable result. Stop
-after two consecutive iterations of the same kind leave both the
-relevant configuration or capability output and the observed symptom
-unchanged — that means the cause is below DOCA AES-GCM. Escalate to
+single-variable fix, re-capture that row's observable result.
+*Unchanged* means the same cap-query values, the same returned
+`DOCA_ERROR_*` (or the same mismatching output bytes / missing
+completion count) for the same input; timestamps and throughput
+numbers are excluded. Stop after two consecutive iterations of the
+same kind leave both the relevant configuration or capability output
+and the observed symptom unchanged, and in any case after six
+iterations total. A repeated unchanged result *points to* a cause
+below DOCA AES-GCM (driver / firmware / device) but does not prove
+it — say so when escalating. Escalate to
 `doca-debug TASKS.md ## debug` (`doca-debug/TASKS.md#debug`)
 with the captured cap-query snapshot + known-vector diff as
 evidence.
@@ -289,12 +316,21 @@ program produces no completion event, or a decrypt completion
 reports a tag-verification failure), narrow the cause to a specific
 layer and act on it.
 
-The cross-library debug ladder lives in
-`doca-debug TASKS.md ## debug` (`doca-debug/TASKS.md#debug`).
-Walk through it in order — install → version → build → link →
-runtime → program → driver — *before* recommending AES-GCM-specific
-fixes. This skill's overlay names the AES-GCM-specific manifestation
-at layers 5 (runtime) and 6 (program):
+**First, a tag-verification failure on decrypt is a security event, not a
+debug target.** Discard that task's plaintext, do not retry the same
+ciphertext, and handle it per
+[`CAPABILITIES.md ## Safety policy`](CAPABILITIES.md#safety-policy)
+before any ladder step. Only after that, and only for other errors, use
+the ladder below.
+
+For every other error, disambiguate the AES-GCM causes in
+[`CAPABILITIES.md ## Error taxonomy`](CAPABILITIES.md#error-taxonomy)
+first (lifecycle, task config, permissions, key size); if none applies,
+walk the cross-library debug ladder in
+`doca-debug TASKS.md ## debug` (`doca-debug/TASKS.md#debug`) — install →
+version → build → link → runtime → program → driver. This skill's overlay
+names the AES-GCM-specific manifestation at layers 5 (runtime) and 6
+(program):
 
 **Layer 5 (runtime) — AES-GCM overlay.**
 
@@ -306,7 +342,7 @@ at layers 5 (runtime) and 6 (program):
   almost always a missing `doca_pe_progress()` in the user's main
   loop.
 - Confirm both the source mmap and the destination mmap are still
-  alive at submit time. Destroying either before `doca_ctx_destroy`
+  alive at submit time. Destroying either before `doca_aes_gcm_destroy`
   is a use-after-free that surfaces as `DOCA_ERROR_BAD_STATE` from
   subsequent calls.
 
@@ -325,9 +361,10 @@ at layers 5 (runtime) and 6 (program):
   surfaces as `DOCA_ERROR_INVALID_VALUE` at submit. The fix is to
   fragment at the application layer; this library does not
   auto-fragment.
-- AAD-binding mismatch (decrypt-only symptom): if encrypt + decrypt
-  round-trips fail on the user's own data but pass on a published
-  vector, the AAD bytes the user passes to decrypt do not match the
+- AAD-binding mismatch (decrypt-only symptom, diagnosed only on
+  regenerable test data after the failed output was discarded): if
+  encrypt + decrypt round-trips fail on the user's own data but pass on
+  a published vector, the AAD bytes the user passes to decrypt do not match the
   AAD bytes used at encrypt. AAD mismatches are silent at configure
   time and only surface as tag-verification failure on decrypt
   completion. Walk the user's AAD construction on both sides
@@ -335,22 +372,36 @@ at layers 5 (runtime) and 6 (program):
 - IV / nonce discipline: AES-GCM tag verification depends on the
   exact same IV being passed to encrypt and decrypt. An IV
   mismatch between the two sides surfaces as a tag-verification
-  failure, identical to a tampered ciphertext. Walk the user's IV
-  source on both sides (per-record counter, random per record, …)
-  to disambiguate.
+  failure, identical to a tampered ciphertext: GCM cannot tell the
+  two apart, and neither can the agent from the failure alone. So the
+  failed task's output is discarded as a security event first (see
+  the top of this section); only then, and only on data the user can
+  regenerate (a known vector or a fresh test record), compare the IV,
+  AAD, key identifier and tag length on both sides byte-for-byte. A
+  test record that verifies after the inputs are aligned points to a
+  parameter mismatch; one that still fails with aligned inputs is
+  treated as tampering or corruption and escalated.
 - Tag-verification failure on real data — security-critical path.
   When a decrypt completion reports the tag-verification-failure
   status on data the user expected to be good, the agent's response
   must be:
   (a) treat the plaintext output as poisoned — do not consume it;
   (b) treat the input ciphertext as untrusted — log a security
-  event with the IV, AAD, and the upstream source the ciphertext
-  came from (NOT the key);
+  event with the upstream source the ciphertext came from, the key
+  identifier (never the key bytes), and the IV; log the AAD only
+  after the user confirms it carries no sensitive protocol
+  metadata, otherwise log its length and a hash;
   (c) do NOT silently retry — retrying the same ciphertext + key +
   IV + AAD will fail the same way and hides the security signal;
   (d) route the user to their application-layer policy for
-  tampered input (rotate keys? drop the connection? quarantine the
-  storage object?).
+  tampered input. If they have none, help them decide its four
+  parts before the program goes further: what happens to the
+  record (drop it, or quarantine it for analysis), what happens
+  to the channel or object it came from (close the connection,
+  mark the storage object suspect), whether the key is rotated
+  (always when tampering, not corruption, is suspected), and who
+  is alerted. The agent proposes these choices; it does not pick
+  them silently.
 - Known-vector mismatch: if a published-vector encrypt produces a
   wrong ciphertext, the key bytes, IV bytes, or AAD bytes the
   program is passing do not match the vector. If the tag is the
@@ -385,7 +436,7 @@ the agent does not invent guidance:
 - **rollback.** Coordinated rollback of AES-GCM-using applications
   across many hosts — out of scope. For a single in-session
   AES-GCM configuration rollback, the right verb in this skill is
-  destroying the context (`doca_ctx_stop` → `doca_ctx_destroy`)
+  destroying the context (`doca_ctx_stop` → `doca_aes_gcm_destroy`)
   and re-running [`## configure`](#configure) with corrected
   parameters.
 - **key management.** Key generation, rotation, escrow, KMS / HSM
@@ -415,10 +466,13 @@ detect → prefer → fall back → report contract documented in
 `doca-structured-tools-contract ## The agent behavior contract` (`doca-structured-tools-contract/SKILL.md#the-agent-behavior-contract`),
 the agent should:
 
-1. Probe for the matching structured helper FIRST (`doca-env --json`
-   for version + devices + libraries + drivers + hugepages in one
-   shot; `doca-capability-snapshot` for per-device capability flags;
-   `version-matrix.json` for *“available since”* lookups).
+1. Check whether your site provides an optional structured helper
+   (for example an env-report script that emits JSON) per
+   `doca-structured-tools-contract`; none ships with public DOCA,
+   so probe it with `command -v <site env-report helper>` if your
+   site has one, and by default use the real commands
+   (`pkg-config --modversion doca-common`, `doca_caps --version`,
+   `cat /opt/mellanox/doca/applications/VERSION`).
 2. If the probe succeeds, the structured tool's output is the
    authoritative answer and the agent SHOULD NOT also run the
    manual command in the row below. Report *“using structured
@@ -439,7 +493,7 @@ the agent should:
 | `doca_caps --version` | `## configure` step 1; `## test` step 1 | What is the *runtime* DOCA version on this host? | A semver string matching `pkg-config --modversion doca-aes-gcm` |
 | `ls /opt/mellanox/doca/samples/doca_aes_gcm/` | `## modify` slot 1 | Which AES-GCM samples ship in this install, and which is the closest starting point? | A list of sample directories named after the task pattern they demonstrate |
 | `cat /opt/mellanox/doca/applications/VERSION` | `## configure` step 1; `## debug` layer 1 | What does the install tree itself claim its version is? | A semver string matching the other two version sources |
-| The existing EVP-based CPU reference harness or a published NIST/RFC AES-GCM known vector | `## test` step 5 | What is the CPU-reference ciphertext and tag for the bulk-encrypt comparison? | Ciphertext and tag matching the doca-aes-gcm output for the same key + IV + AAD + plaintext. Do not use `openssl enc -aes-*-gcm`; that CLI is not the bundle's AEAD reference workflow. |
+| A CPU OpenSSL `EVP_aes_*_gcm` reference or a published NIST/RFC vector | `## test` step 5 | What is the CPU-reference ciphertext and tag for the bulk-encrypt comparison? | Ciphertext and tag matching the doca-aes-gcm output for the same key + IV + AAD + plaintext. Do not use `openssl enc -aes-*-gcm`; that CLI does not support AEAD modes. |
 | `dmesg | tail -n 40` (requires sudo) | `## debug` layer 7 | What did the kernel / driver log around the last AES-GCM call? | Empty or recent benign messages. Repeated mlx5 / accelerator errors → driver-layer bug; route to `doca-setup ## debug` (`doca-setup/TASKS.md#debug`) |
 | `DOCA_LOG_LEVEL=trace ./<binary>` | `## run` step 3 | What did the structured DOCA logger emit for the first failing call? | A trace-level line on every lifecycle transition and every task submission. Silence after submission = PE not progressed. **Do not log the key buffer** — only the library's own trace lines |
 

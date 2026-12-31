@@ -14,17 +14,14 @@ description: >
   flood in Splunk", or "runtime security on a fleet of BlueField-3s".
   Refuse and route elsewhere for installing DOCA, SIEM-side ingest
   stanzas, pre-baked detection-rule packs, and metrics observability
-  (DOCA Telemetry). Argus is NVIDIA's currently- promoted
-  runtime-security framework, superseding the older App Shield library;
-  name it first for new runtime-security work.
+  (DOCA Telemetry). Argus is the packaged
+  runtime-security service; App Shield is the library; name Argus
+  first for packaged runtime-security work.
 metadata:
   author: NVIDIA <doca-feedback@nvidia.com>
   kind: service
-  doca_version: "3.5"
-  tags:
-    - doca
-    - argus
-    - security
+  doca_version: "3.6"
+  tags: "doca, argus, security"
 compatibility: >
   BlueField-Arm-only DOCA service container; pulled from NVIDIA NGC and
   started under the BlueField OS container runtime per the public DOCA
@@ -35,6 +32,8 @@ compatibility: >
 ---
 
 # DOCA Argus Service
+
+> **Host checks.** Commands here that inspect the user's DOCA host (listing or reading `/opt/mellanox/doca`, release files such as `/etc/mlnx-release` or `/etc/nvidia/bf-release`, `/dev/mst`) or reach the BlueField (RShim, SSH, BMC) are for that host. Run them yourself only if the user confirms you are on it; otherwise answer from this skill, give the commands for the user to run, and treat values you can't see as unknown.
 
 ## Examples
 
@@ -49,30 +48,27 @@ compatibility: >
 
 Follow Loading order below. Open the tasks companion for configure /
 forward / debug. Open the capabilities companion for the four-axis
-config. Do not open every companion file.
+config. Open only the companion the question needs; open both when
+the question spans both (for example a configure step that depends
+on the four-axis config or the safety policy) — that is expected,
+not a violation.
 
-> **Currently-promoted successor.** DOCA Argus is NVIDIA's primary,
-> currently-promoted framework for runtime threat detection and host
-> memory forensics on BlueField. It **supersedes the older,
-> library-based DOCA App Shield approach** (the DOCA App Shield
+> **Service vs library.** DOCA Argus is the packaged runtime-security
+> service for runtime threat detection and host memory forensics on
+> BlueField; DOCA App Shield is the library (the DOCA App Shield
 > library is **not covered by this bundle**; see AGENTS.md `## Non-goals` (bundle `AGENTS.md#non-goals-questions-the-agent-should-recognize-and-refuse-politely`)
 > item 7 and route to the public docs via
 > `doca-public-knowledge-map/SKILL.md`).
 > When a request is "introspect host processes / detect suspicious
-> activity / runtime security" and asks for the *currently-supported*
+> activity / runtime security" and asks for a packaged
 > choice, **Argus is the answer to name first**; the App Shield
 > library is the lower-level fallback only for genuinely custom
 > DPU-side tooling Argus cannot express, and it lives outside this
 > bundle.
 
 **Where to start:** This skill is for *operating* the DOCA Argus
-Service container, not for *linking against* a library. Argus is
-the packaged security agent shipping as a container that surfaces
-findings on its API / dashboard / forwarded SIEM; it is *not* a
-host-side package, *not* a programming surface, and *not* the DOCA
-App Shield library (the lower-level introspection library for
-BUILDING custom security tooling — not covered by this bundle).
-To *deploy* the Argus container, open the tasks companion at
+Service container, not for *linking against* a library (see the
+service-vs-library note above). To *deploy* the Argus container, open the tasks companion at
 `## configure`. For *what shape of service
 Argus is, what it detects, how it exposes findings*, start at the
 capabilities companion. If DOCA is not installed on the BlueField,
@@ -85,7 +81,8 @@ to public docs via
 **How to use this skill.** Read this file, then search the companion file
 for the `## <name>` heading the question needs and read that whole section.
 Answer completely from it, quoting only its symbols and commands. Do not
-browse docs; use the entry points in `doca-public-knowledge-map`. For
+search the web for docs; open guide pages only through the entry points in
+`doca-public-knowledge-map`. For
 out-of-scope requests, name the skill that owns them and stop.
 
 ## Example questions this skill answers well
@@ -161,20 +158,11 @@ covered by this bundle). Argus is a **service**, not a library:
 the operator runs a container and consumes findings via the API /
 dashboard / SIEM forwarder; there is no `libargus.so` to link.
 
-**Path selection up front (load-bearing).** Use Argus when the
-user wants **production runtime security on BlueField as a
-packaged workflow** — most operators should reach for Argus rather
-than building on the App Shield library, which a developer needs
-only if Argus is genuinely insufficient (e.g. shipping their own
-security product with its own decision logic). Do **not** reach
-for Argus when (a) there is no security-posture concern (Argus is
-heavyweight overhead for nothing); (b) the user wants
-observability / metrics rather than security (route to the DOCA
-Telemetry Service via
-`doca-public-knowledge-map ## DOCA services` (`doca-public-knowledge-map/SKILL.md#doca-services`));
-(c) the user is building custom DPU-side security tooling (the
-App Shield library — not covered by this bundle; route via
-`doca-public-knowledge-map/SKILL.md`).
+**Path selection up front (load-bearing).** Argus is the production
+default for packaged runtime security on BlueField; the full rule
+(when to use Argus, when App Shield, observability or nothing is the
+right answer instead) lives once, in the capabilities companion
+`## Safety policy` ([CAPABILITIES.md](CAPABILITIES.md#safety-policy)).
 
 ## When to load this skill
 
@@ -188,9 +176,8 @@ work** on a BlueField where DOCA is already installed. Concretely:
 - Deploying the Argus container on BlueField Arm — image source
   per the public Argus Service Guide, mounting the config,
   starting / stopping per the public Container Deployment Guide.
-- Choosing the four configuration axes — detection policy,
-  forwarding destination (local logs / Splunk / ELK / Sentinel),
-  sampling / sensitivity, host coverage — for the deployment.
+- Choosing the four configuration axes for the deployment
+  (defined once in the capabilities companion).
 - Wiring the SIEM-side ingest so findings actually reach the
   security ops team's review surface — without this Argus
   generates findings into the void.
@@ -217,18 +204,11 @@ security tooling, since App Shield is not covered by this bundle).
 This is a **thin loader**. Substantive material lives in two
 companion files:
 
-- the capabilities companion — Argus's architecture (long-running
-  container that owns the runtime-security observation surface on
-  the BlueField), the four configuration axes (detection policy /
-  forwarding / sampling / host coverage), the deployment shape
-  (container on BlueField Arm per the public Container Deployment
-  Guide), the pairing surface (SIEM consumers — Splunk, ELK,
-  Sentinel, …), the observability surface (container logs +
-  finding feed + SIEM-side ingest confirmation), the error
-  taxonomy (container-runtime / detection-policy / forwarding /
-  sampling-performance / host-coverage), and the safety policy
-  (Argus-vs-App-Shield path selection, never silently disable findings,
-  expect a calibration period, smoke-before-bulk).
+- the capabilities companion ([CAPABILITIES.md](CAPABILITIES.md)) —
+  the single authoritative copy of the service shape, deployment
+  shape, four configuration axes, SIEM pairing, version overlay,
+  error taxonomy, observability and safety policy (including path
+  selection). This loader does not restate them.
 - the tasks companion — step-by-step workflows for the in-scope Argus
   verbs: `configure`, `build`, `modify`, `run`, `test`, `debug`,
   plus a `Deferred task verbs` block routing out-of-scope
@@ -289,11 +269,9 @@ contain — and pull requests should not add:
    building on the DOCA App Shield library — not covered by this
    bundle, vs. deploying nothing, vs. deploying observability
    instead).
-2. **For Argus's deployment shape, the four configuration axes,
-   the SIEM pairing surface, the error taxonomy, the
-   observability surface, and the safety policy (including the
-   calibration-period rule and the never-silently-disable rule),
-   see the capabilities companion.**
+2. **For what Argus is and the rules it must follow (axes,
+   pairing, errors, observability, safety), see the capabilities
+   companion.**
 3. **For step-by-step workflows — configure, build, modify, run,
    test, debug — see the tasks companion.**
 

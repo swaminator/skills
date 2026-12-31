@@ -54,7 +54,7 @@ Steps the agent should walk the user through:
 
 1. **Confirm install presence and version.** Use the procedure in `doca-public-knowledge-map/SKILL.md` (do not duplicate). Quote the observed `pkg-config --modversion doca-common`; do not assume *"latest"*. The version-detection rules in [CAPABILITIES.md ## Version compatibility](CAPABILITIES.md#version-compatibility) determine whether what the user has on disk is a coherent install or a partial upgrade that needs reinstalling first.
 
-2. **Set `PKG_CONFIG_PATH` for the build environment.** The DOCA `*.pc` files live at `/opt/mellanox/doca/infrastructure/lib/pkgconfig/`. Add this to `PKG_CONFIG_PATH` in the user's shell profile (or in the build invocation itself) so that `pkg-config --modversion doca-flow` (or any other DOCA module) succeeds. Verify with `pkg-config --list-all | grep -i doca`. If the list is empty, the path or the install profile is wrong — see [CAPABILITIES.md ## Error taxonomy](CAPABILITIES.md#error-taxonomy).
+2. **Set `PKG_CONFIG_PATH` for the build environment.** The DOCA `*.pc` files live at `/opt/mellanox/doca/lib/<arch>-linux-gnu/pkgconfig/`. Add this to `PKG_CONFIG_PATH` in the user's shell profile (or in the build invocation itself) so that `pkg-config --modversion doca-flow` (or any other DOCA module) succeeds. Verify with `pkg-config --list-all | grep -i doca`. If the list is empty, the path or the install profile is wrong — see [CAPABILITIES.md ## Error taxonomy](CAPABILITIES.md#error-taxonomy).
 
    - **Non-DOCA `pkg-config` paths the user often also needs.** Many DOCA applications and samples integrate with DPDK, SPDK, FlexIO, UCX, or Rivermax — each ships its own `.pc` files in a separate prefix the kernel's default `pkg-config` discovery does NOT see. The agent surfaces the documented locations so the operator can decide whether to add them; it does not fabricate paths. The canonical locations are:
 
@@ -65,7 +65,7 @@ Steps the agent should walk the user through:
 
      The verification step is the same as for DOCA: after adding any extra path, `pkg-config --list-all | grep -E '<module>'` and confirm the expected modules appear. Empty result = path wrong or component not installed; do NOT push forward with a build that depends on an invisible module.
 
-3. **Confirm the build-tool baseline is installed.** A clean DOCA build environment expects the following host-OS packages to be present BEFORE the user attempts any sample or application build. On Ubuntu / Debian: `build-essential`, `meson`, `ninja-build`, `cmake`, `pkg-config`, `libjson-c-dev` (DOCA Argp + several services consume `json-c`), `liblz4-dev` (some shipped storage samples link `lz4` — see `doca-programming-guide TASKS.md ## sample-and-app-categorization` → known sample-build quirks (`doca-programming-guide/TASKS.md#known-sample-build-quirks`) for the `doca_storage_gga_offload_sbc_generator` quirk this is the documented fix for). On RHEL / OEL: the equivalent `@"Development Tools"` group plus `meson`, `ninja-build`, `cmake`, `pkgconfig`, `json-c-devel`, `lz4-devel`. The agent surfaces the package set as a precondition checklist (`dpkg -s <pkg>` / `rpm -q <pkg>` per package) BEFORE recommending an install line; on missing packages, ask the user to install them OR surface that this target shape can only build a subset of the DOCA catalog (per `doca-programming-guide ## sample-and-app-categorization` (`doca-programming-guide/TASKS.md#sample-and-app-categorization`) skip vs fail rules).
+3. **Confirm the build-tool baseline is installed.** A clean DOCA build environment expects the following host-OS packages to be present BEFORE the user attempts any sample or application build. On Ubuntu / Debian: `build-essential`, `meson`, `ninja-build`, `cmake`, `pkg-config`, `libjson-c-dev` (DOCA Argp + several services consume `json-c`), `liblz4-dev` (some shipped storage samples link `lz4` — see `doca-programming-guide TASKS.md ## sample-and-app-categorization` → known sample-build quirks (`doca-programming-guide/TASKS.md#known-sample-build-quirks`) for the storage GGA offload SBC generator application quirk this is the documented fix for). On RHEL / OEL: the equivalent `@"Development Tools"` group plus `meson`, `ninja-build`, `cmake`, `pkgconfig`, `json-c-devel`, `lz4-devel`. The agent surfaces the package set as a precondition checklist (`dpkg -s <pkg>` / `rpm -q <pkg>` per package) BEFORE recommending an install line; on missing packages, ask the user to install them OR surface that this target shape can only build a subset of the DOCA catalog (per `doca-programming-guide ## sample-and-app-categorization` (`doca-programming-guide/TASKS.md#sample-and-app-categorization`) skip vs fail rules).
 
 4. **Detect non-standard MPI layouts before MPI-dependent builds.** Several DOCA applications (UROM / HPC-class) require an MPI compiler wrapper (`mpicc`, `mpic++`, `mpirun`). On BlueField OS images the documented MPI install can live at a NON-standard prefix — for example `/usr/mpi/gcc/openmpi-<ver>/bin/mpicc` instead of `/usr/bin/mpicc`. Before the agent tells the user "the build will pick up `mpicc` automatically", the agent verifies: (a) `command -v mpicc` returns a non-empty path; (b) if (a) is empty, the agent runs the documented discovery (`ls /usr/mpi/gcc/openmpi-*/bin/mpicc 2>/dev/null`, `find /opt -name mpicc 2>/dev/null`, `dpkg -L openmpi-bin | grep bin/mpicc 2>/dev/null`, `rpm -ql openmpi 2>/dev/null`) to surface where MPI actually landed. If MPI is found at a non-standard prefix, the agent recommends `export PATH=<found-prefix>:$PATH` BEFORE the build (and surfaces that the build's `PATH` must be inherited correctly — `sudo` typically resets it). If MPI is genuinely not installed, the agent surfaces that the MPI-dependent subset of DOCA apps will skip-env-absent per the `doca-programming-guide ## sample-and-app-categorization` (`doca-programming-guide/TASKS.md#sample-and-app-categorization`) classification.
 
@@ -159,7 +159,12 @@ escalating to programming-guide:
 | Kernel modules loaded | [CAPABILITIES.md ## Error taxonomy](CAPABILITIES.md#error-taxonomy) | `lsmod \| grep mlx5` shows `mlx5_core`, `mlx5_ib`. |
 | Mode set (host / DPU / switch) | [CAPABILITIES.md ## Capabilities and modes](CAPABILITIES.md#capabilities-and-modes) | `mlxconfig -d <pcie> q INTERNAL_CPU_MODEL` matches the mode the program expects. |
 
-All five must be green before the program's own startup can be
+The rows that apply depend on the workload: hugepages for DPDK / Flow
+/ data-path programs, representors only for Flow / switching
+workloads, and the mode row only when the program expects a specific
+host / DPU / switch mode. Mark the rows the workload does not need as
+*not applicable* (and say why) rather than forcing them green. Every
+**applicable** row must be green before the program's own startup can be
 debugged. A failure in any row is env-class; route to [`## debug`](#debug).
 A clean checklist with a still-failing program is programming-class;
 route to `doca-programming-guide ## run` (`doca-programming-guide/TASKS.md#run`).
@@ -211,31 +216,37 @@ durability claims.
 
 The loop:
 
-```
-   .--> 1. Install layer probes
-   |       (pkg-config / ls /opt/mellanox/doca / version)
-   |
-   |    2. Capability layer probes
-   |       (doca_caps / library-specific cap APIs)
-   |
-   |    3. End-to-end smoke probe
-   |       (build + run one known-good sample)
-   |
-   |    4. Read symptoms; classify:
-   '----- env regression?   -> back to layer that broke; re-run that layer's probe
-          program-class?    -> route to doca-programming-guide ## test
-          clean across all? -> declare env healthy; record observed versions
-```
+- `.--> 1. Install layer probes`
+- `|       (pkg-config / ls /opt/mellanox/doca / version)`
+- `|`
+- `|    2. Capability layer probes`
+- `|       (doca_caps / library-specific cap APIs)`
+- `|`
+- `|    3. End-to-end smoke probe`
+- `|       (build + run one known-good sample)`
+- `|`
+- `|    4. Read symptoms; classify:`
+- `'----- env regression?   -> back to layer that broke; re-run that layer's probe`
+- `program-class?    -> route to doca-programming-guide ## test`
+- `clean across all? -> declare env healthy; record observed versions`
 
 The four-step variant of the loop, in detail:
 
-1. **Install health check.** Run the [CAPABILITIES.md ## Observability](CAPABILITIES.md#observability) install-layer commands. Empty output where output is expected = install is wrong; do not proceed. If no install is reachable at all, this is a [`## no-install`](#no-install) situation. **Loop:** if any probe is unexpectedly empty, re-run after fixing (PKG_CONFIG_PATH set, profile reinstalled, etc.); do not skip ahead with one layer broken.
+1. **Install health check.** Run the [CAPABILITIES.md ## Observability](CAPABILITIES.md#observability) install-layer commands. Empty output where output is expected = install is wrong; do not proceed. If no install is reachable at all, this is a [`## no-install`](#no-install) situation. **Loop:** if any probe is unexpectedly empty, apply the prerequisite repair that makes the probe meaningful *inside the loop* (for example set `PKG_CONFIG_PATH`; route profile reinstalls through [`## configure`](#configure) with user confirmation) and re-run the same probe; do not skip ahead with one layer broken.
 
 2. **Capability snapshot.** `doca_caps` and (for Flow) the Flow capability-query API. Save the output. Library-internal capability cross-checks live in the library skill — for Flow, `doca-flow CAPABILITIES.md ## Capabilities and modes` (`doca-flow/CAPABILITIES.md#capabilities-and-modes`). **Loop:** if a capability the user's program will need is missing, do *not* recommend code changes — back up to layer 1 and check that the version / firmware actually exposes it; the env may need adjusting first.
 
 3. **Smoke-test by building and running one shipped sample.** A *known-good* sample built and run cleanly is the cheapest possible end-to-end install validation. Use the canonical build pattern in `doca-programming-guide ## build` (`doca-programming-guide/TASKS.md#build`) (Track 1 for C/C++) and the run pattern in `doca-programming-guide ## run` (`doca-programming-guide/TASKS.md#run`). Inside an NGC container, the build half is the meaningful smoke test; the run half against real traffic requires a hardware path. **Loop:** if the build fails, the layer-1 / layer-2 probes either missed something or the env has drifted between probes — re-run them in this session, do not assume yesterday's output.
 
-4. **Loopback / no-traffic run first, then introduce traffic.** Run the sample once with no real traffic offered to it. Successful start, clean shutdown, and zero counter increments is the expected baseline. **Loop:** if the no-traffic run is clean but the with-traffic run is not, the failure is almost certainly *program-class* now (the env passed every probe) — route to `doca-programming-guide ## test` (`doca-programming-guide/TASKS.md#test`) and stop drilling at the env layer.
+4. **Loopback / no-traffic run first, then introduce traffic.** Run the sample once with no real traffic offered to it. Successful start, clean shutdown, and zero counter increments is the expected baseline. **Loop:** if the no-traffic run is clean but the with-traffic run is not, the failure *points to* the program class or to a traffic-path env item the earlier probes do not cover (link state, representor / port wiring, steering mode, traffic actually reaching the port). Check those traffic-path items once with read-only probes (`ip link show`, `/sys/class/net/*/phys_port_name`, the [CAPABILITIES.md ## Error taxonomy](CAPABILITIES.md#error-taxonomy) runtime row); if they are clean, route to `doca-programming-guide ## test` (`doca-programming-guide/TASKS.md#test`) and stop drilling at the env layer.
+
+**Retry bound.** Each layer gets at most **3** probe → repair → re-probe
+iterations per session. If a layer is still failing after the third
+iteration, or the same repair produced the same probe output twice,
+stop the loop and escalate: hand the captured probe outputs (commands
+and verbatim output, with secrets / tokens redacted) to
+[`## debug`](#debug), or to `doca-debug ## debug`
+(`doca-debug/TASKS.md#debug`) when the env-class ladder is exhausted.
 
 The loop terminates when one of:
 

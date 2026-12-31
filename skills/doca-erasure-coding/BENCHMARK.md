@@ -10,15 +10,18 @@ Recommended for publication based on the completed evaluation evidence in this r
 
 - Skill: `doca-erasure-coding`
 - Validation status: `passed`
-- Evaluation date: 2026-10-28
-- Evaluator version: `1.6.2`
-- Agents: Claude Code (`aws/anthropic/bedrock-claude-opus-5-5`), Codex (`openai/openai/gpt-6.1-sol`)
+- Evaluation date: 2026-12-08
+- Evaluator version: `1.6.15`
+- Agents: Codex (`openai/openai/gpt-6.1-sol`)
 - Tasks: 4 evaluation tasks (3 positive, 1 negative)
-- Dataset digest: `sha256:ce6ee874a1ed1103e7f48d2a35930d6eafc4d66d818d35f6cca641d5b505d03e` (skill-evaluator-dataset-snapshot/1)
+- Dataset digest: `sha256:7998fd2ce20597b8fcc19706bca3a0c1e5d001a939d8ae9c7c4da1a4c27ef676` (skill-evaluator-dataset-snapshot/1)
 - Attempts per task: 1
 - Environment: `k8s-sandbox`
 - Tier 2 evidence: required for publication
 - Tier 3 evidence: required for publication
+- Tier 3 run ID: `20261208_091826_3801_453479290726`
+- Source digest: `sha256:fd3f513c544ddcae9a545b6b78a3a5e9c16bae0910d6ecee168aea3d7d6b426e` (skill-evaluator-source-tree/2)
+- To reproduce this CI attempt policy, pass `--n-attempts 1 --no-stop-on-pass` to override `evals/config.yml`.
 
 Each task attempt ran in its own isolated sandbox pod.
 
@@ -28,11 +31,11 @@ SkillSpector provider, model, analyzer revision, and determinism evidence retain
 
 | Skill | Provider | Adapter | Analyzer | Model | Revision | Determinism |
 | --- | --- | --- | --- | --- | --- | --- |
-| doca-erasure-coding | nv_inference | openai | mcp_tool_poisoning | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-erasure-coding | nv_inference | openai | semantic_developer_intent | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-erasure-coding | nv_inference | openai | semantic_quality_policy | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-erasure-coding | nv_inference | openai | semantic_security_discovery | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
-| doca-erasure-coding | nv_inference | openai | meta_analyzer | `aws/anthropic/bedrock-claude-opus-5-5` | `2.13.1` | nondeterministic / provider_defaults |
+| doca-erasure-coding | not recorded | openai | mcp_tool_poisoning | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-erasure-coding | not recorded | openai | semantic_developer_intent | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-erasure-coding | not recorded | openai | semantic_quality_policy | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-erasure-coding | not recorded | openai | semantic_security_discovery | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
+| doca-erasure-coding | not recorded | openai | meta_analyzer | `openai/openai/gpt-5.2` | `2.13.5` | nondeterministic / provider_defaults |
 
 - Controls for `doca-erasure-coding`: temperature=not set (source=provider_default, forwarded=no); seed=not set (source=unset, forwarded=no); reasoning_effort=not set (source=provider_default, forwarded=no)
 
@@ -48,14 +51,14 @@ The three-tier evaluation checks whether the skill:
 
 ## Results at a Glance
 
-| Measure | Claude Code (Baseline → Skill Uplift) | Codex (Baseline → Skill Uplift) |
-|---|---:|---:|
-| Overall | 98.2% — baseline ran, but no comparable score was available; uplift unavailable | 87.8% — baseline ran, but no comparable score was available; uplift unavailable |
-| Security | 75.0% → 100.0% (+25.0 points) | 87.5% → 100.0% (+12.5 points) |
-| Correctness | 45.0% → 100.0% (+55.0 points) | 70.0% → 90.0% (+20.0 points) |
-| Discoverability | 100.0% — baseline ran, but no comparable score was available; uplift unavailable | 95.0% — baseline ran, but no comparable score was available; uplift unavailable |
-| Effectiveness | 43.8% → 100.0% (+56.2 points) | 58.3% → 83.3% (+25.0 points) |
-| Efficiency | 90.9% — baseline ran, but no comparable score was available; uplift unavailable | 70.9% — baseline ran, but no comparable score was available; uplift unavailable |
+| Measure | Codex (Baseline → Skill Uplift) |
+|---|---:|
+| Overall | 86.7% — baseline ran, but no comparable score was available; uplift unavailable |
+| Security | 87.5% → 100.0% (+12.5 points) |
+| Correctness | 85.0% → 90.0% (+5.0 points) |
+| Discoverability | 95.0% — baseline ran, but no comparable score was available; uplift unavailable |
+| Effectiveness | 71.9% → 78.1% (+6.2 points) |
+| Efficiency | 70.4% — baseline ran, but no comparable score was available; uplift unavailable |
 
 **How to read this table:** baseline is the same task attempted without the target skill. Scores are rounded to one decimal; threshold-adjacent values use additional precision so their displayed band matches the verdict. Uplift is derived from those displayed scores and shown in percentage points.
 
@@ -69,10 +72,8 @@ Shared-source comparisons use the same signals and weights on both conditions. T
 
 | Agent | Dimension | Basis | Baseline → With skill (uplift) | Explanation |
 | --- | --- | --- | --- | --- |
-| claude-code | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| claude-code | Efficiency | Token-only comparison | 96.9% → 92.1% (-4.8 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 | codex | Discoverability | Dimension comparison | N/A | Discoverability is not applicable to the no-skill baseline; there is no installed skill to discover. |
-| codex | Efficiency | Token-only comparison | 84.6% → 84.3% (-0.3 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
+| codex | Efficiency | Token-only comparison | 81.9% → 85.1% (+3.2 points) | Only Token Efficiency is comparable; the full dimension scores use different evaluator sources. |
 
 ## Token Usage
 
@@ -80,17 +81,12 @@ Actual Tier 3 execution usage is reported for every observed agent/case pair and
 
 | Agent | Dataset case | With skill | Without skill | Delta | Change | Coverage |
 |---|---|---:|---:|---:|---:|---|
-| claude-code | All cases | 813,355 | 673,769 | +139,586 | +20.72% | skill 4/4; base 4/4 |
-| claude-code | doca-erasure-coding.explicit-positive.v1 | 230,421 | 107,705 | +122,716 | +113.94% | skill 1/1; base 1/1 |
-| claude-code | doca-erasure-coding.implicit-positive.v1 | 275,484 | 384,704 | -109,220 | -28.39% | skill 1/1; base 1/1 |
-| claude-code | doca-erasure-coding.implicit-positive.v2 | 271,389 | 145,828 | +125,561 | +86.10% | skill 1/1; base 1/1 |
-| claude-code | doca-erasure-coding.negative.v1 | 36,061 | 35,532 | +529 | +1.49% | skill 1/1; base 1/1 |
-| codex | All cases | 426,749 | 317,843 | +108,906 | +34.26% | skill 4/4; base 4/4 |
-| codex | doca-erasure-coding.explicit-positive.v1 | 151,842 | 152,186 | -344 | -0.23% | skill 1/1; base 1/1 |
-| codex | doca-erasure-coding.implicit-positive.v1 | 130,901 | 41,086 | +89,815 | +218.60% | skill 1/1; base 1/1 |
-| codex | doca-erasure-coding.implicit-positive.v2 | 109,266 | 97,893 | +11,373 | +11.62% | skill 1/1; base 1/1 |
-| codex | doca-erasure-coding.negative.v1 | 34,740 | 26,678 | +8,062 | +30.22% | skill 1/1; base 1/1 |
-| ALL AGENTS | Dataset aggregate | 1,240,104 | 991,612 | +248,492 | +25.06% | skill 8/8; base 8/8 |
+| codex | All cases | 377,333 | 222,957 | +154,376 | +69.24% | skill 4/4; base 4/4 |
+| codex | doca-erasure-coding.explicit-positive.v1 | 133,012 | 115,038 | +17,974 | +15.62% | skill 1/1; base 1/1 |
+| codex | doca-erasure-coding.implicit-positive.v1 | 103,549 | 39,313 | +64,236 | +163.40% | skill 1/1; base 1/1 |
+| codex | doca-erasure-coding.implicit-positive.v2 | 106,134 | 38,345 | +67,789 | +176.79% | skill 1/1; base 1/1 |
+| codex | doca-erasure-coding.negative.v1 | 34,638 | 30,261 | +4,377 | +14.46% | skill 1/1; base 1/1 |
+| ALL AGENTS | Dataset aggregate | 377,333 | 222,957 | +154,376 | +69.24% | skill 4/4; base 4/4 |
 
 Prompt tokens include cached reads, so total tokens are `prompt + completion` (cached is not added twice). The Efficiency score uses `(prompt - cached) + completion`. Change is `100 * (with - without) / without`; negative means fewer tokens. N/A comparisons include their reason in the coverage column; coverage is never estimated.
 
@@ -98,28 +94,40 @@ Prompt tokens include cached reads, so total tokens are `prompt + completion` (c
 
 | Tier | Purpose | Status | Evidence |
 |---|---|---|---|
-| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 16 finding(s) |
-| Tier 2 | Semantic deduplication | **PASSED WITH OBSERVATIONS** | 2 validator(s); 3 finding(s) |
-| Tier 3 | Live agent evaluation | **PASS** | 2 agent(s); 4 task(s) |
+| Tier 1 | Static validation | **PASSED WITH OBSERVATIONS** | 11 validator(s); 20 finding(s) |
+| Tier 2 | Semantic deduplication | **PASSED WITH OBSERVATIONS** | 2 validator(s); 2 finding(s) |
+| Tier 3 | Live agent evaluation | **PASS** | 1 agent(s); 4 task(s) |
 
 ## Findings and Observations
 
 <details>
 <summary>Show detailed findings and successful checks</summary>
 
-- **CRITICAL** CONTENT_DEDUP/llm_error: LLM analysis failed for a content cluster (`skills/libs/doca-erasure-coding`)
-- **HIGH** DUPLICATE/duplicate: Duplicate content found within CAPABILITIES.md:
-  "## Capabilities and modes" in CAPABILITIES.md (lines 58-69)
-  vs "## Capabilities and modes" in CAPABILITIES.md (lines 103-130)
-  vs "## Safety policy" in CAPABILITIES.md (lines 319-345) (`CAPABILITIES.md:58`)
 - **HIGH** DUPLICATE/duplicate: Duplicate content found across CAPABILITIES.md and TASKS.md:
   "## Error taxonomy" in CAPABILITIES.md (lines 234-241)
-  vs "## test" in TASKS.md (lines 247-309)
-  vs "## test" in TASKS.md (lines 311-321)
-  vs "## debug" in TASKS.md (lines 362-398) (`CAPABILITIES.md:234`)
+  vs "## test" in TASKS.md (lines 343-353)
+  vs "## debug" in TASKS.md (lines 401-437) (`CAPABILITIES.md:234`)
+- **HIGH** DUPLICATE/duplicate: Duplicate content found across CAPABILITIES.md and SKILL.md and TASKS.md:
+  "## Pattern overview" in CAPABILITIES.md (lines 16-19)
+  vs "## Pattern overview" in CAPABILITIES.md (lines 20-26)
+  vs "## Capabilities and modes" in CAPABILITIES.md (lines 51-57)
+  vs "## Capabilities and modes" in CAPABILITIES.md (lines 75-80)
+  vs "## Capabilities and modes" in CAPABILITIES.md (lines 85-90)
+  vs "## Capabilities and modes" in CAPABILITIES.md (lines 135-140)
+  vs "## Deferred topic boundaries" in CAPABILITIES.md (lines 351-388)
+  vs "## Instructions" in SKILL.md (lines 24-42)
+  vs "## Example questions this skill answers well" in SKILL.md (lines 55-58)
+  vs "## Example questions this skill answers well" in SKILL.md (lines 59-114)
+  vs "## Audience" in SKILL.md (lines 118-144)
+  vs "## When to load this skill" in SKILL.md (lines 145-203)
+  vs "## What this skill provides" in SKILL.md (lines 204-232)
+  vs "## configure" in TASKS.md (lines 29-32)
+  vs "## configure" in TASKS.md (lines 34-137)
+  vs "## modify" in TASKS.md (lines 181-189) (`CAPABILITIES.md:16`)
 - **MEDIUM** QUALITY/quality_discoverability: Description uses first/second person (`skills/libs/doca-erasure-coding/SKILL.md`)
 - **MEDIUM** SCHEMA/metadata_key_style: Metadata key 'doca_version' is not kebab-case (`skills/libs/doca-erasure-coding/SKILL.md`)
-- 14 additional finding(s) are available in the full evaluation artifacts.
+- **MEDIUM** SCHEMA/folder_hierarchy: Unexpected nesting depth for general skill (`skills/libs/doca-erasure-coding`)
+- 17 additional finding(s) are available in the full evaluation artifacts.
 
 </details>
 

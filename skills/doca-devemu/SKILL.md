@@ -5,7 +5,7 @@ description: >
   Use this skill when the user is doing hands-on DOCA Device Emulation
   on a BlueField DPU — exposing a custom emulated PCIe device the host
   sees as a real peripheral while DPU-side code runs the backend,
-  picking the sub-library (PCI Generic, virtio-net, virtio-fs), wiring
+  picking the sub-library (PCI Generic, virtio-net, virtio-fs, virtio-blk, NVMe), wiring
   the per-sub-library Core context plus doorbell / DMA primitives,
   querying `doca_devemu_*_cap_*`, or debugging DOCA_ERROR_* from a
   `doca_devemu_*` call. Trigger even when the user does not say "devemu"
@@ -20,28 +20,29 @@ description: >
 metadata:
   author: NVIDIA <doca-feedback@nvidia.com>
   kind: library
-  doca_version: "3.5"
-  tags:
-    - doca
-    - devemu
-    - virtio
+  doca_version: "3.6"
+  tags: "doca, devemu, virtio"
 compatibility: >
-  Requires DOCA SDK installed at /opt/mellanox/doca on BOTH the host AND
-  the BlueField DPU (Ubuntu 22.04/24.04 or RHEL/SLES), with firmware
-  emulation (PCI Generic / virtio-net / virtio-fs) enabled and the host
-  kernel shipping the matching driver (virtio_net / virtio_fs / generic
-  PCIe). Reads pkg-config for the chosen sub-library and inspects
+  Requires DOCA SDK (a local install at /opt/mellanox/doca, the NGC DOCA
+  container, or a remote DOCA host) on BOTH the host AND the BlueField
+  DPU (Ubuntu 22.04/24.04 or RHEL/SLES), with firmware emulation for
+  the chosen sub-library enabled and the host kernel shipping the
+  matching driver (virtio / nvme / generic PCIe). Reads
+  pkg-config for the chosen sub-library and inspects
   /opt/mellanox/doca/{lib,include,samples/doca_devemu}. The validation
   steps require a live DOCA install.
 ---
 
 # DOCA Device Emulation
 
+> **Host checks.** Commands here that inspect the user's DOCA host (listing or reading `/opt/mellanox/doca`, release files such as `/etc/mlnx-release` or `/etc/nvidia/bf-release`, `/dev/mst`) or reach the BlueField (RShim, SSH, BMC) are for that host. Run them yourself only if the user confirms you are on it; otherwise answer from this skill, give the commands for the user to run, and treat values you can't see as unknown.
+
 ## Examples
 
 - **"Expose a custom PCIe device from BlueField to the host."**
   — this is in scope. Pick PCI Generic / virtio-net /
-  virtio-fs; do not stand up SNAP or Virtio-net Service here.
+  virtio-fs / virtio-blk / NVMe; do not stand up SNAP or
+  Virtio-net Service here.
 - **"lspci does not show my emulated device."** — confirm the
   firmware emulation type and host driver before changing
   DPU-side code.
@@ -50,7 +51,7 @@ compatibility: >
 
 Follow Loading order below. Open the tasks companion for configure /
 emulate / debug. Open the capabilities companion for sub-libraries
-and cap queries. Do not open every companion file.
+and cap queries. Open only the companion the question needs; when it spans both (for example a capability check followed by a workflow), open both — that is expected.
 
 **Where to start:** This skill assumes DOCA is already installed
 on the host AND on the BlueField, the user is doing **hands-on
@@ -68,8 +69,9 @@ installed DOCA yet, route to
 anything else, the agent must route the user to the right
 sub-library** — DOCA Device Emulation is an *umbrella* that
 covers PCI Generic (raw PCIe device emulation), virtio-net
-(emulated virtio network device), and virtio-fs (emulated
-virtio filesystem device); each sub-library has its own
+(emulated virtio network device), virtio-fs (emulated
+virtio filesystem device), virtio-blk (emulated block device)
+and NVMe (emulated NVMe controller); each sub-library has its own
 context, its own `pkg-config` module, and its own capability
 surface. The sub-library selection rule lives in
 the capabilities companion.
@@ -99,7 +101,7 @@ Service and the DOCA Virtio-net Service are the packaged
 options that build on top of this library).
 
 **Language scope.** DOCA Device Emulation ships as a C library;
-this skill covers three sub-libraries end-to-end. Select the exact
+this skill covers the five sub-libraries in the capabilities companion's selection table end-to-end. Select the exact
 installed `pkg-config` module for the user's emulation class (see
 the sub-library selection table in
 the capabilities companion).
@@ -121,7 +123,7 @@ Load this skill when the user is doing hands-on DOCA Device
 Emulation work from the DPU side, in any language. Concretely:
 
 - Deciding which Device Emulation sub-library (PCI Generic,
-  virtio-net, virtio-fs) the user needs — the umbrella
+  virtio-net, virtio-fs, virtio-blk, NVMe) the user needs — the umbrella
   selection question is *this skill's load-bearing first move*.
 - Initializing the per-sub-library DOCA Core context on the
   DPU (one context per emulated device per sub-library) and
@@ -168,7 +170,8 @@ Emulation-specific material lives in two companion files:
   this version + this BlueField generation + this firmware:
   the umbrella architecture (host sees an emulated PCIe
   device; DPU runs the backend), the sub-library selection
-  rule (PCI Generic vs virtio-net vs virtio-fs), the per-
+  rule (PCI Generic vs virtio-net vs virtio-fs vs virtio-blk vs
+  NVMe), the per-
   sub-library Core context shape, the doorbell / DMA
   primitives that bridge host ↔ DPU, the per-sub-library
   capability-query family (`doca_devemu_*_cap_*`), the
@@ -205,7 +208,8 @@ drivers — those paths go through
    Virtio-net services, not the host-side kernel driver, not
    standard NIC behavior).
 2. **For the umbrella architecture, the sub-library selection
-   rule (PCI Generic vs virtio-net vs virtio-fs), the per-
+   rule (PCI Generic vs virtio-net vs virtio-fs vs virtio-blk vs
+   NVMe), the per-
    sub-library Core context shape, the doorbell / DMA
    primitives, the per-sub-library capability-query rule,
    the per-sub-library `pkg-config` modules, the library-vs-

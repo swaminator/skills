@@ -1,12 +1,13 @@
 ---
 name: medtech-model-evidence-export
 description: Exports sanitized metadata, parameters, reproducibility details, quality metrics, and optional review artifacts from Medical AI inference runs or evidence packs to MLflow. Use after inference, including NV-Generate runs; not for live training tracking, model registration, or clinical use.
-license: Apache-2.0
+license: Apache-2.0 AND CC-BY-4.0
 allowed-tools: Bash
 permissions: [env, file_read, file_write, network, shell]
 metadata:
   author: 'NVIDIA MedTech <noreply@nvidia.com>'
 ---
+
 
 # Medtech Model Evidence Export to MLflow
 

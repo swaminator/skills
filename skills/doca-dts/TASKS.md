@@ -37,9 +37,9 @@ before any artifact is written.
    - **(C) DPF (DPUService / helm chart)** — DPUs managed by the DOCA Platform Framework; DTS is
      a `DPUService` (or `DPUServiceTemplate` + `DPUServiceConfiguration`
      referenced from `DPUDeployment.spec.services.dts`).
-   The `## recognize` scale gate applies: a fleet signal points at (C),
-   a single DPU or host at (A)/(B). State the shape in one line and get
-   acknowledgment before continuing.
+   Shape (C) is decided by DPF ownership of the DPU (`DPUService` /
+   `DPUDeployment` objects exist for it), not by fleet size. State the
+   shape in one line and get acknowledgment before continuing.
 2. **Pin the version anchor — never fabricate it.** The anchor is the
    container tag or chart version, *not* the host DOCA install
    ([`CAPABILITIES.md ## Version compatibility`](CAPABILITIES.md#version-compatibility),
@@ -51,7 +51,7 @@ before any artifact is written.
      "DOCA Service on NGC" section.
    - (B): a `-host` tag copied verbatim from the NGC container page
      tag list for `nvcr.io/nvidia/doca/doca_telemetry:<tag>`. Example of
-     the *rule only*, observed on NGC 2026-09-16: `1.26.5-doca3.5.0-host`.
+     the *rule only*: `1.26.5-doca3.5.0-host`.
      If the page is unreachable, say so and ask the user to paste the
      tag list.
    - (C): the chart version from the NGC helm chart page, confirmed
@@ -62,8 +62,11 @@ before any artifact is written.
    empty; `telemetry-init.sh` generates defaults on first launch **only
    if the dir is empty**. Non-empty => init skips — *why* upgrades keep
    operator edits, and *why* new defaults never appear after a version
-   bump. Reset = delete all files in the config dir and restart DTS
-   ("Resetting Configuration"). Record which the user wants: fresh
+   bump. Reset ("Resetting Configuration") = delete all files in the
+   config dir and restart DTS so that init runs again: (A) recreate the
+   static pod (move the yaml out of `/etc/kubelet.d` and back —
+   `crictl stop` does not re-run init); (B) re-run the one-shot init
+   container, then the run container. Record which the user wants: fresh
    defaults, keep existing, or reset.
 4. **Pick providers and check prerequisites.** `enable-provider=<name>`
    / `disable-provider=<name.component>` (e.g. `disable-provider=sysfs.eth`);
@@ -201,10 +204,9 @@ to the environment with the minimum change**.
    value override is a chart-upgrade liability. Config edits go into
    `dts_config.ini` (host `/opt/mellanox/doca/services/telemetry/config/dts_config.ini`,
    `/config/dts_config.ini` in-container) — edit the symlink target
-   `clx_config.ini` (or use `sed -i --follow-symlinks`), then expect the
-   collector to respawn within ~60 s (documented for `level_labels.ini`,
-   observed for `dts_config.ini` too); apply the shape's restart rule
-   only if no respawn appears;
+   `clx_config.ini` (or use `sed -i --follow-symlinks`), then apply the
+   shape's restart rule (only `level_labels.ini` is documented to
+   reload automatically, within ~60 s);
    on (C) edit the `DPUService` values instead: the chart delivers
    `configMapData` to the pod as a ConfigMap and DTS regenerates
    `/config/dts_config.ini` from it (the `/configmap` mount path and the
@@ -228,9 +230,8 @@ Start / stop / restart / upgrade, per shape.
   yaml change*: "applied on system restart" — reboot, or the
   kubelet-side mechanics in
   `doca-container-deployment ## run` (`doca-container-deployment/TASKS.md#run`);
-  a `dts_config.ini` edit is normally picked up without it (collector
-  respawn within ~60 s; `crictl stop <container-id>` is the no-reboot
-  restart when it is not) — only the `level_labels.ini` auto-reload is
+  for a `dts_config.ini` edit, `crictl stop <container-id>` is the
+  no-reboot restart — only the `level_labels.ini` auto-reload is
   documented. *Upgrade*: replace the yaml with the per-version one from NGC
   (build (A)); a non-empty config dir keeps operator config — but the
   downloaded yaml carries the default `-i=127.0.0.1 -p=24224`, and
@@ -255,8 +256,10 @@ Start / stop / restart / upgrade, per shape.
   `kubectl -n dpf-operator-system exec deploy/dpf-operator-controller-manager -- /dpfctl describe all --show-resources=dpuservice/doca-telemetry-service --show-conditions=all`
   (conditions such as `ApplicationPrereqsReconciled`,
   `ApplicationsReady`, `ApplicationsReconciled`,
-  `DPUServiceInterfaceReconciled` — every condition printed must be
-  True), then `kubectl get pods -n dpf-operator-system` and the rendered
+  `DPUServiceInterfaceReconciled` must be True; fault / deletion /
+  pause conditions are read by reason and message; after 10 minutes
+  without True go to [`## debug`](#debug) layer 2), then
+  `kubectl get pods -n dpf-operator-system` and the rendered
   DaemonSet pods in the DPU cluster. *Stop / rollback*:
   `kubectl delete -f DPUService.yaml`; on the `DPUDeployment` route the
   controller owns the `DPUService`, so remove the `dts` entry from
@@ -287,7 +290,7 @@ second sweep — regardless of which back-edge consumes it. If the
 second sweep reveals any failure, including a different
 class, do not take another back-edge: return a diagnostic bundle (all
 smoke results, debug-layer captures, the capability snapshot if step 6
-was reached) and mark the result `requires_human_decision`. Rollback is
+was reached), then stop and ask the operator. Rollback is
 the shape's stop action (remove the yaml from `/etc/kubelet.d`,
 removing the container, `kubectl delete -f DPUService.yaml` — or, on the
 `DPUDeployment` route, removing the `dts` entry from
@@ -297,10 +300,11 @@ again, so schedule it like the forward change).
 
 **Green criteria:** the DTS process is up with a flat restart count;
 `dts_config.ini` exists in the config dir and lists the chosen
-providers; the Prometheus `/metrics` endpoint answers twice across at
-least two `update` intervals with a counter or timestamp advancing
-versus the baseline scrape; the chosen push destination (Fluent Bit /
-OTel / storage) receives records; the host's own networking and SSH are
+providers; the Prometheus `/metrics` endpoint (when `prometheus=` is
+configured) answers twice across at least two `update` intervals with a
+counter or timestamp advancing versus the baseline scrape; the chosen
+push destination (Fluent Bit / OTel /
+storage) receives records; the host's own networking and SSH are
 unaffected (negative side); the capability snapshot matches the pinned
 shape and version. The auditable "done" sentence names all six.
 
@@ -317,20 +321,23 @@ The eval-loop overlay (rows apply to every shape):
 1. **Process up, no restart loop.** (A) `crictl ps` shows the DTS
    container Running with a stable restart count across two reads a
    minute apart; (B) `docker ps` shows `doca-telemetry` Up and
-   `docker logs doca-telemetry` has no repeating error; (C) all
-   `dpfctl describe` conditions True and DPU-side pods flat.
+   `docker logs doca-telemetry` has no repeating error; (C) the
+   `dpfctl describe` Reconciled / Ready conditions True and DPU-side pods flat.
 2. **Config generated.** `/opt/mellanox/doca/services/telemetry/config/dts_config.ini`
    exists ((C): `/config/dts_config.ini` in the pod) and its
    `enable-provider=` lines match configure step 4. If the dir was
    non-empty before first start, this is the *pre-existing* file — say so.
-   Cross-check what DTS actually loaded with
-   `curl -s <addr>:<port>/management/config_file` and which providers
-   really run with `/management/provider` (`run_status: running`) —
-   that is the live truth if the file and the process disagree.
-3. **Prometheus scraped twice — baseline first.**
-   `curl -s <addr>:<port>/metrics | head`, wait at least two
+   Cross-check which providers DTS actually enabled in the start-up
+   block of `clx.log` — that is the live truth if the file and the
+   process disagree.
+3. **Prometheus scraped twice — baseline first.** (Push-only or
+   storage-only plan: rely on step 4 instead.)
+   `curl -s <addr>:<port>/metrics` (read the first lines), wait at least two
    `update` intervals (default `update=1000` ms), scrape again, and show
-   one counter or timestamp that advanced. `<port>` is from configure
+   one counter or timestamp that advanced (idle system: prefer a
+   timestamp series or generate light traffic such as a `ping`; all
+   metrics identical = inconclusive, go to `## debug` layer 4).
+   `<port>` is from configure
    step 5 (documented default `9100`). On (B) `<addr>` is the host IP
    (host networking binds the port on the host itself). On (C) the public
    example sets `spec.configPorts.serviceType: None`, so `<addr>` is
@@ -348,10 +355,9 @@ The eval-loop overlay (rows apply to every shape):
    `fluent_bit_configs`); OTel: the receiver's ingest counter moves;
    storage: files appear under `/opt/mellanox/doca/services/telemetry/data`
    and decode with `clx_read` (package `collectx-clxapidev`). Before
-   touching the destination, read `/management/exporter` twice: the
-   exporter's `statistics` counters increasing prove DTS is pushing;
-   a destination that still sees nothing is then a layer-5/6 problem,
-   not a DTS one. Skip only if the plan is Prometheus-only, and say so.
+   touching the destination, confirm in `clx.log` that the exporter
+   started without connect errors; a destination that still sees
+   nothing is then a layer-5/6 problem, not a DTS one. Skip only if the plan is Prometheus-only, and say so.
 5. **Negative side.** SSH to the host/DPU still works from outside and
    its networking is unchanged; `crictl ps` / `docker ps` / pod restart
    counts are flat since step 1. DTS is read-only telemetry — any
@@ -367,8 +373,7 @@ Layered diagnosis mirroring
 Walk the layers in order; each is *symptom → read-only capture →
 single-variable change*; clear a layer before dropping below it. One
 change per iteration, re-capture; if still not green after one
-iteration, roll back per `## test` and return
-`requires_human_decision`. Generic loop contract:
+iteration, roll back per `## test`, then stop and ask the operator. Generic loop contract:
 `doca-debug ## Universal debug-loop contract` (`doca-debug/CAPABILITIES.md#universal-debug-loop-contract`).
 
 **Every debug answer opens with the deployment shape and closes with
@@ -409,8 +414,9 @@ apart, and show a counter or timestamp that advanced.
    upgrade yaml carries the default `-i=127.0.0.1 -p=24224` and
    `enable-fluent-forward.sh` overwrites `fluent_bit_configs` on every
    init, so the Fluent Bit destination resets to localhost unless the
-   edit was re-applied to the new yaml. *Change*: reset (delete config dir contents,
-   restart) or hand-merge the one missing key.
+   edit was re-applied to the new yaml. *Change*: reset (delete config
+   dir contents, then re-run init per [`## configure`](#configure)
+   step 3) or hand-merge the one missing key.
 4. **DTS process and providers layer.** *Symptom*: `/metrics` answers
    but a provider's counters are absent or frozen, or DTS restart-loops
    after an ini edit. *Capture*: the provider's error line in the
@@ -420,16 +426,15 @@ apart, and show a counter or timestamp that advanced.
    ppcc_eth), `--gpus all` (nvidia_smi / dcgm). *Gotcha*: ini edited
    and nothing changed — first `ls -l dts_config.ini`: a plain file
    instead of the `-> clx_config.ini` symlink means a `sed -i` broke the
-   link and DTS never saw the edit; then look for the respawn
-   (`exited: clx` / `spawned: 'clx'` in the container log) and restart
-   only if it is absent; on (A)/(B) confirm you edited the
+   link and DTS never saw the edit; then apply the shape's restart
+   rule; on (A)/(B) confirm you edited the
    host-mounted `/opt/mellanox/doca/services/telemetry/config/dts_config.ini`,
    not a copy; on (C) the file is regenerated from the ConfigMap the
    chart delivers (chart mechanics — confirm with `helm show values`),
    so edit the `DPUService` values. *Change*: one provider or one prerequisite.
 5. **Exporter reachability layer.** *Symptom*: nothing on `/metrics`
    from outside, or the push destination sees nothing. *Capture*:
-   `curl -s <addr>:<port>/metrics | head` on-box and off-box;
+   `curl -s <addr>:<port>/metrics` on-box and off-box;
    `ss -tlnp` for the listener; on (C) `configMapData.prometheus.port`
    versus `spec.configPorts` (and the chart's `exposedPorts`, if present
    — confirm with `helm show values`). *Gotcha*: **port mismatch
@@ -497,7 +502,6 @@ the pinned version is the only source for the verbatim form. `<addr>`,
 | Shape detection | `uname -m`, `lspci -d 15b3:`, `cat /etc/mlnx-release` (BlueField bundle) or `/etc/nvidia/bf-release` (if present) | [`## configure`](#configure) step 1 | Output pins exactly one of (A)/(B)/(C); user acknowledges. |
 | (A) pod state | `crictl pods`, `crictl ps` | [`## run`](#run), [`## test`](#test) step 1 | DTS pod Ready, container Running, restart count flat across two reads. |
 | (A) logs | `crictl logs <container-id>` (init container id for layer 3); persisted copy under the host dir the yaml's `volumes:` maps to `/var/log` (`/var/log/doca/telemetry` in the shipped yaml) | [`## debug`](#debug) layers 3–4 | Start-up block lists the intended providers as enabled; no repeating provider / exporter error. |
-| Management API (all shapes, needs `prometheus=`) | `curl -s <addr>:<port>/management` (route table), `/management/provider`, `/management/provider/<name>`, `/management/exporter`, `/management/exporter/<name>`, `/management/config_file`, `/management/all_configs`, `/management/(cset\|fset\|xcset)[/<name>]` | [`## test`](#test), [`## debug`](#debug) layers 4–5 | Providers report `run_status: running`; exporter `statistics` counters increase between two calls; `config_file` shows your edit. |
 | In-container log (all shapes) | `crictl exec <id> tail -n 200 /var/log/clx.log` / `docker exec doca-telemetry tail -n 200 /var/log/clx.log` / `kubectl exec <pod> -- tail -n 200 /var/log/clx.log` | [`## debug`](#debug) | Start-up block (`# of enabled providers`) present; no repeating provider / exporter error. |
 | Log verbosity (all shapes) | `verbose=` in the generated `dts_config.ini` (scale in its inline comment: error / info / debug); raise for one restart cycle, then restore | [`## debug`](#debug) | Debug-level lines appear after the restart; value restored afterwards. |
 | (A) enable / disable auto-start | place / remove `/etc/kubelet.d/doca_telemetry_standalone.yaml`, then system restart | [`## run`](#run) | Pod appears / disappears after restart; removed yaml kept as rollback. |
@@ -507,12 +511,12 @@ the pinned version is the only source for the verbatim form. `<addr>`,
 | (B) state / logs / stop | `docker ps`, `docker logs doca-telemetry` (while running — with auto-remove an exited container is gone; read the host `.../telemetry/log` dir or re-run once without `-d`), removing the `doca-telemetry` container | [`## run`](#run), [`## debug`](#debug) | Up with no restarts; no repeating errors; stop removes the container, config persists. |
 | (C) chart introspection | `helm show chart` / `helm show values` for `doca-telemetry` at `<chart ver>` from the NGC DOCA helm repository (the `repoURL` in the public `dpuservices/dts/DPUService.yaml`; chart page in [`CAPABILITIES.md ## Public-source pointer`](CAPABILITIES.md#public-source-pointer)) | [`## configure`](#configure) step 2, [`## build`](#build) | Keys you plan to override exist; image tag read, not guessed. |
 | (C) apply / delete | `kubectl apply -f DPUService.yaml` / `kubectl delete -f DPUService.yaml` | [`## run`](#run) | Resource created; conditions turn True within the rollout window. |
-| (C) conditions | `kubectl -n dpf-operator-system exec deploy/dpf-operator-controller-manager -- /dpfctl describe all --show-resources=dpuservice/doca-telemetry-service --show-conditions=all` | [`## run`](#run), [`## test`](#test) step 1 | Every condition printed is True (including `ApplicationPrereqsReconciled`, `ApplicationsReady`, `ApplicationsReconciled`, `DPUServiceInterfaceReconciled`). |
+| (C) conditions | `kubectl -n dpf-operator-system exec deploy/dpf-operator-controller-manager -- /dpfctl describe all --show-resources=dpuservice/doca-telemetry-service --show-conditions=all` | [`## run`](#run), [`## test`](#test) step 1 | `ApplicationPrereqsReconciled`, `ApplicationsReady`, `ApplicationsReconciled`, `DPUServiceInterfaceReconciled` are True. |
 | (C) pods | `kubectl get pods -n dpf-operator-system` (host cluster); DaemonSet pods in the DPU cluster | [`## test`](#test) step 1 | Running, restarts flat. |
 | (C) level-label preview | `dpfctl flavor-template render -f template.yaml --dpudevice-file device.yaml` | [`## configure`](#configure) step 6 | Rendered INI has `[global_labels] [device_labels] [device_mapping] [data_types_mapping]`; applying it reprovisions DPUs. |
-| Config edit | edit the symlink target `/opt/mellanox/doca/services/telemetry/config/clx_config.ini` (`dts_config.ini -> clx_config.ini`; `sed -i` without `--follow-symlinks` breaks the link) ((A)/(B)) or the `DPUService` `configMapData` values ((C)) | [`## modify`](#modify) | After the respawn (~60 s; `exited: clx` / `spawned: 'clx'` in the container log, pod attempt count unchanged), new `enable-provider=` visible on the next `/metrics`. |
-| Config reset | delete all files in `/opt/mellanox/doca/services/telemetry/config/`, restart DTS | [`## configure`](#configure) step 3, [`## debug`](#debug) layer 3 | Fresh `dts_config.ini` regenerated by `telemetry-init.sh`. |
-| Prometheus probe | `curl -s <addr>:<port>/metrics \| head` — twice, >= 2 `update` intervals apart | [`## test`](#test) step 3 | Metric lines present; a counter/timestamp advanced between scrapes. |
+| Config edit | edit the symlink target `/opt/mellanox/doca/services/telemetry/config/clx_config.ini` (`dts_config.ini -> clx_config.ini`; `sed -i` without `--follow-symlinks` breaks the link) ((A)/(B)) or the `DPUService` `configMapData` values ((C)) | [`## modify`](#modify) | After the shape's restart rule, new `enable-provider=` visible on the next `/metrics`. |
+| Config reset | delete all files in `/opt/mellanox/doca/services/telemetry/config/`, then re-run init per [`## configure`](#configure) step 3 | [`## configure`](#configure) step 3, [`## debug`](#debug) layer 3 | Fresh `dts_config.ini` regenerated by `telemetry-init.sh`. |
+| Prometheus probe | `curl -s <addr>:<port>/metrics` — twice, >= 2 `update` intervals apart | [`## test`](#test) step 3 | Metric lines present; a counter/timestamp advanced between scrapes. |
 | Provider prerequisites | `lsmod \| grep fwctl`, `ls -l /dev/fwctl/fwctl*`, `systemctl status dpe`, `ls /dev/mst` | [`## configure`](#configure) step 4, [`## debug`](#debug) layer 4 | Prerequisite present *before* the provider is enabled. |
 | Storage exporter check | `ls /opt/mellanox/doca/services/telemetry/data`, `clx_read <file>` (`collectx-clxapidev`) | [`## test`](#test) step 4 | Files grow across intervals; `clx_read` decodes them. |
 | Cross-cutting health | `ss -tlnp` for `<port>`; restart counts from the shape's state command | [`## debug`](#debug) layer 5, [`## test`](#test) step 5 | Listener bound on the planned port; restarts flat; host SSH unaffected. |
@@ -561,15 +565,19 @@ Three cross-cutting rules for this appendix:
 - The public DTS guide is the single source of truth for option names,
   paths, ports, and the init/run recipes; the NGC pages for tags and
   yaml downloads; `helm show values` for chart keys. Anything not
-  traceable to one of those is not written.
+  traceable to one of those is not written. **Guide-unreachable rule:**
+  if a page cannot be reached, say so and use only values the user
+  pastes or the install shows (`dts_config.ini`, the `/etc/kubelet.d`
+  yaml, `helm show values`); never fill a value from memory.
 - The deployment shape decides everything after configure step 1; do
   not mix columns (a `docker pull` of the DPU image, a `-host` tag in a
-  static pod, an ini edit on a DPF-managed DPU).
+  static pod, an ini edit on a DPF-managed DPU, which the chart
+  overwrites from `configMapData`).
 - Configuration is shared across shapes; only delivery differs. Two
   invariants hold everywhere: init generates defaults **only into an
-  empty config dir**, and an ini change (documented for
-  `level_labels.ini`, observed for `dts_config.ini`) respawns the
-  collector **within ~60 s** — restart manually only if no respawn appears.
+  empty config dir**, and a `level_labels.ini` change is documented to
+  be picked up automatically **within ~60 s** — for other ini edits,
+  apply the shape's restart rule.
 - DTS is read-only telemetry, but privileged mode, the MST device mapping,
   fwctl exposure, `systemctl start dpe`, and DPF flavor-template changes
   (DPU reprovision) are the safety-relevant actions —

@@ -1,7 +1,7 @@
 # DOCA Comch workflows
 
 **Where to start:** The verbs run `configure → build → modify →
-run → test → debug`. Skip ahead only when the user is already past
+run → test → debug`. After `## modify` changes source, rerun `## build` before `## run`. Skip ahead only when the user is already past
 a verb. The `## test` verb is an iterative loop (sample → first
 modify → smoke test → narrow → loop back), not a one-shot pass —
 see the eval-loop overlay in `## test` below.
@@ -21,10 +21,15 @@ copy-paste recipe. The agent's job is to walk the user through the
 steps in order, verifying preconditions before recommending the
 next call.
 
-## DOCA 3.5 field notes
+## Usage notes (DOCA 3.5)
 
-Known behaviours on DOCA 3.5; check them before debugging
-further:
+These notes describe behavior introduced by DOCA 3.5 and still
+expected on 3.5+ releases, including this skill's 3.6 target. They are
+not a per-release verification: on the installed release, confirm
+`DOCA_CTX_STATE_RUNNING` and the `DOCA_ERROR_IN_PROGRESS` start
+semantics in `doca_ctx.h` and the Comch API reference.
+
+Check these before debugging further:
 
 - **`doca_ctx_start()` returns `DOCA_ERROR_IN_PROGRESS`** for the
   Comch client and consumer. That is an asynchronous start, not a
@@ -32,11 +37,12 @@ further:
   callback reports `DOCA_CTX_STATE_RUNNING`. Code that treats the
   return value as an error exits too early.
 - **Start the BlueField server first.** A client with no server
-  fails with a firmware code instead of a reason (`Failed to create
-  devx object with syndrome=0xe5300 ... Client registration failed`).
-- **Run the BlueField side as root.** Without it, opening the
-  representor fails with the misleading `representor devices are
-  available only on DPU, do not run on Host`, even on the DPU.
+  fails registration.
+- **Run the BlueField-side process with the documented privileges.**
+  Elevate just that one launch (`sudo` on the BlueField Arm) as the
+  DOCA Comch guide documents; the host side and the build stay
+  unprivileged. If the operator does not allow that, stop and say so;
+  do not work around it.
 
 ## configure
 
@@ -44,8 +50,30 @@ Goal: stand up a Comch channel between a host process and a DPU
 process, with both sides aware of which path (slow / fast) they
 will use, before any production message flows.
 
+The object-creation, callback-registration and `doca_ctx_start()`
+steps below are decided here but execute inside the program: on a
+first application that program is the shipped Comch sample pair,
+built per `## build`. Settle the values here, then build the sample
+and run it.
+
 Steps the agent should walk the user through:
 
+0. **Match versions first.** Before any other step, run the
+   `doca-version` four-source chain (`pkg-config --modversion
+   doca-comch`, `doca_caps --version`, and on the BlueField the BFB
+   version) and stop on a mismatch; host and BlueField must run the
+   same DOCA release. Recovery on mismatch — do not improvise: if the
+   user can bring both sides to one release, route the reinstall
+   through `doca-setup` (and `doca-upgrade` when an installed side
+   must move, with the BFB side via `doca-hardware-safety`); if
+   neither side can change, stop and tell the user Comch requires
+   matching releases, and do not build or run until they match. If `pkg-config` reports `doca-comch` not
+   found, probe the pre-2.5 name with `pkg-config --modversion
+   doca-comm-channel` before concluding Comch is absent: a hit means
+   the install predates the 2.5 rename (see
+   [`CAPABILITIES.md ## Version compatibility`](CAPABILITIES.md#version-compatibility));
+   both missing means the module is not installed — route to
+   `doca-setup`.
 1. **Confirm the env preconditions.** The DPU side must see the
    host representor; the host side must see the BlueField PCIe
    address. Per the permission matrix in
@@ -65,7 +93,13 @@ Steps the agent should walk the user through:
    the fast-path: `doca_comch_consumer_cap_is_supported`,
    `doca_comch_producer_cap_is_supported`. For the server: `doca_comch_cap_get_max_clients`.
    Quote the queried values back to the user; do not assume from
-   prior installs.
+   prior installs. If a cap query itself returns a `DOCA_ERROR_*`
+   (rather than a value / false), record the error, treat that
+   capability as *unknown* — do not size against it or enable the
+   path that depends on it — and route through
+   [`CAPABILITIES.md ## Error taxonomy`](CAPABILITIES.md#error-taxonomy)
+   (a `NOT_PERMITTED` / `NOT_FOUND`-class error usually means the
+   wrong or inaccessible `doca_devinfo`, an env problem for step 1).
 4. **Choose the path per side.** Slow-path only, fast-path only,
    or both. Per the slow-vs-fast table in
    [`CAPABILITIES.md ## Capabilities and modes`](CAPABILITIES.md#capabilities-and-modes),
@@ -81,7 +115,17 @@ Steps the agent should walk the user through:
    using slow-path, the recv callback. The register requires the
    context to be idle (after `_create`, before `doca_ctx_start()`);
    callbacks registered after start are silently ignored by the
-   library, and the agent must surface this.
+   library, and the agent must surface this. Because the library
+   gives no error, add detection in the program: immediately before
+   each register call, read `doca_ctx_get_state()` on the server's
+   context and assert / log that it reports the idle state
+   (`DOCA_CTX_STATE_IDLE`; confirm the enum name in the installed
+   `doca_ctx.h`) — fail fast if it does not, with an explicit error
+   such as *"callback registration attempted after context start —
+   callbacks would be silently ignored"*. Then prove the
+   registration took effect at runtime: the `## test` step-1 smoke
+   must observe the callback actually firing (a log line inside the
+   callback), not merely the absence of errors.
 6. **Start the context** via `doca_ctx_start()` and progress the
    PE (`doca_pe_progress`) until the server connection callback
    reports CONNECTED and the client context-state callback reports
@@ -154,9 +198,10 @@ Steps the agent should walk the user through:
 
 1. **Start the DPU side first** (the server). It must be listening
    on the representor before the host-side client tries to
-   connect. The connection callback firing as CONNECTED on the
-   server side is the *"server is ready"* signal; do not infer
-   from the absence of an error log.
+   connect. *"Server is ready"* = `doca_ctx_start()` succeeded and
+   its context-state callback reports running (listening);
+   CONNECTED fires only after step 2's client connects. Do not
+   infer readiness from the absence of an error log.
 2. **Start the host side** (the client). The client's connection
    context-state callback reaching its documented running state,
    followed by the first successful task callback, is the
@@ -187,13 +232,22 @@ This is **a loop, not a one-shot pass.** Each iteration narrows
 either the path being exercised, the message size, or the
 connection-state assumption. The loop terminates when the user
 reports a single-message smoke + a multi-message run both work
-AND the connection state machine has been observed transitioning
-through CONNECTED → DISCONNECTED cleanly.
+on the path(s) the application uses AND the connection state
+machine has been observed transitioning through CONNECTED →
+DISCONNECTED cleanly.
+
+**Path applicability.** Steps 1–2 test the slow-path; run them only
+if the application uses slow-path messaging. A fast-path-only
+application skips steps 1–2 (report them as *not applicable*), still
+runs step 3 (the connection the producer / consumer ride on), and
+uses step 4 as its single-transfer and multi-transfer smoke.
 
 Iteration shape:
 
 1. **Single-message slow-path smoke.** Server up, client up,
-   one send-task, recv callback fires. If yes, advance. If no,
+   one send-task, recv callback fires (confirmed by the log line
+   inside the callback — this also proves the callbacks registered
+   before start took effect). If yes, advance. If no,
    to [`## debug`](#debug) ladder.
 2. **Multi-message slow-path.** Loop 100 send-tasks with
    `doca_pe_progress()` between submits; confirm every
@@ -216,7 +270,7 @@ Eval-loop overlay — why this is a loop, not a one-shot pass:
 
 | Iteration trigger | What it looks like | What changes next iteration |
 | --- | --- | --- |
-| Single-message smoke passed; multi-message hung | Send queue depth too small OR `doca_pe_progress()` missing | Re-narrow to the progress / queue-depth axis; widen depth via `_set_max_num_tasks` |
+| Single-message smoke passed; multi-message hung | Send queue depth too small OR `doca_pe_progress()` missing | Re-narrow to the progress / queue-depth axis; widen depth via the `num_send_tasks` argument of the matching `doca_comch_*_task_send_set_conf` call bounded by the slow-path send-queue cap in [`CAPABILITIES.md ## Capabilities and modes`](CAPABILITIES.md#capabilities-and-modes) (the producer / consumer caps bound only fast-path tasks); there is no separate max-tasks setter |
 | Slow-path passed; fast-path consumer never fires | Consumer not attached / not progressed; fast-path producer wrote into a queue with no consumer reader | Confirm `doca_comch_consumer_create` + `_progress`; do not assume slow-path patterns transfer |
 | First connect succeeded; reconnect failed with `BAD_STATE` | Connection objects not torn down before re-connect | Walk the connection-event-callback teardown; the disconnected connection needs explicit destroy before the new accept |
 | Producer submit returns `AGAIN` after 100 successful submits | Consumer is not draining at the same rate | This is a flow-control problem in the app, not a Comch bug; the agent must surface the rate gap, not paper over with retries |
@@ -257,11 +311,30 @@ at the *runtime* and *program* layers.
   is reached because a previous client did not cleanly disconnect
   (leaked connection object on the server side). The cap is a
   device capability, not a user-settable knob, and the public Comch
-  API provides no live-connection enumeration call. Use the
-  application's own connection registry to identify and destroy a
-  connection object only when that registry exists and proves which
-  object is stale. Otherwise stop and report that selective cleanup is
-  unavailable. A planned server-process restart destroys every
+  API provides no live-connection enumeration call. Recovery, in order:
+  (1) if the server registered
+  `doca_comch_server_event_connection_status_changed_register`, its
+  callback is the application's connection registry: a connection it
+  reported connected, never disconnected, AND whose client owner
+  confirms is gone is stale, so call `doca_comch_server_disconnect`
+  (confirm it in the installed `doca_comch.h`) on it; (2) without that registry, try
+  the non-disruptive options first: ask the owners of idle or hung
+  clients to stop them cleanly on the host side and wait for the slot
+  to free, point the new client at a second server instance (another
+  server name) if the device cap allows, or escalate to the server
+  owner; (3) only when none of those frees a slot is stopping the
+  server the remaining option: stop the server
+  context (`doca_ctx_stop`), which drops every connection, and starting
+  it again — before doing so, tell the operator the blast radius
+  (every currently connected client on this server loses its
+  connection and in-flight messages) and obtain explicit written
+  confirmation that names the server process and acknowledges that
+  every client drops; on a shared or production server, do NOT stop
+  it unless the operator also supplies an approved maintenance
+  window and confirms no production traffic depends on it — if
+  either is missing, defer: report the evidence to the server owner
+  and recover in their next approved window; (4) prevent a repeat by registering the status callback and
+  keeping that registry from the first start. A planned server-process restart destroys every
   connection and is allowed only after showing that blast radius and
   obtaining explicit operator confirmation; never invent a "raise the
   limit" setter or prune an unverified object.
@@ -331,10 +404,13 @@ detect → prefer → fall back → report contract documented in
 `doca-structured-tools-contract ## The agent behavior contract` (`doca-structured-tools-contract/SKILL.md#the-agent-behavior-contract`),
 the agent should:
 
-1. Probe for the matching structured helper FIRST (`doca-env --json`
-   for version + devices + libraries + drivers + hugepages in one
-   shot; `doca-capability-snapshot` for per-device capability flags;
-   `version-matrix.json` for *"available since"* lookups).
+1. Check whether your site provides an optional structured helper
+   (for example an env-report script that emits JSON) per
+   `doca-structured-tools-contract`; none ships with public DOCA,
+   so probe it with `command -v <site env-report helper>` if your
+   site has one, and by default use the real commands
+   (`pkg-config --modversion doca-common`, `doca_caps --version`,
+   `cat /opt/mellanox/doca/applications/VERSION`).
 2. If the probe succeeds, the structured tool's output is the
    authoritative answer and the agent SHOULD NOT also run the
    manual command in the row below. Report *"using structured

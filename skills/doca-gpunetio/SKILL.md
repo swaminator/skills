@@ -1,33 +1,15 @@
 ---
 license: Apache-2.0
 name: doca-gpunetio
-description: >
-  Use this skill when the user is doing hands-on DOCA GPUNetIO
-  programming — wiring a CUDA kernel on an NVIDIA GPU to a doca-eth
-  queue via doca_gpu_eth_rxq / doca_gpu_eth_txq, standing up the
-  per-CUDA-device doca_gpu context, designing the persistent CUDA kernel
-  that drains the GPU-visible queue, running the dual capability check
-  (DOCA cap-query plus cudaGetDeviceProperties), registering cudaMalloc
-  pools via doca_buf_arr_create_*, or debugging DOCA_ERROR_* returns
-  from the GPUNetIO API. Trigger even when the user does not explicitly
-  mention "DOCA GPUNetIO" or "persistent kernel" — typical implicit
-  phrasings include "CUDA kernel reading packets directly from the NIC",
-  "GPU-initiated networking on BlueField", "DOCA_ERROR_DRIVER on
-  doca_gpu_create", "nvidia_peermem not loaded", "kernel-per-packet is
-  too slow", or "which GPU supports GPU-side packet I/O". Refuse and
-  route elsewhere for general CUDA programming, DOCA Ethernet queue
-  bring-up, DOCA DPA, or DOCA install — those belong to other skills.
+description: "Use this skill when the user is doing hands-on DOCA GPUNetIO programming — wiring a CUDA kernel on an NVIDIA GPU to a doca-eth queue via doca_gpu_eth_rxq / doca_gpu_eth_txq, standing up the per-CUDA-device doca_gpu context, designing the persistent CUDA kernel that drains the GPU-visible queue, running the dual capability check (DOCA cap-query plus cudaGetDeviceProperties), registering cudaMalloc pools via doca_buf_arr_create, or debugging DOCA_ERROR_* returns from the GPUNetIO API. Trigger even when the user does not explicitly mention \"DOCA GPUNetIO\" or \"persistent kernel\" — typical implicit phrasings include \"CUDA kernel reading packets directly from the NIC\", \"GPU-initiated networking on BlueField\", \"DOCA_ERROR_DRIVER on doca_gpu_create\", \"nvidia_peermem not loaded\", \"kernel-per-packet is too slow\", or \"GPU kernels sending packets\". Refuse and route elsewhere for general CUDA programming, DOCA Ethernet queue bring-up, DOCA DPA, or DOCA install — those belong to other skills.\n"
 metadata:
   author: NVIDIA <doca-feedback@nvidia.com>
   kind: library
-  doca_version: "3.5"
-  tags:
-    - doca
-    - gpunetio
-    - cuda
+  doca_version: "3.6"
+  tags: "doca, gpunetio, cuda"
 compatibility: >
   Requires DOCA SDK at /opt/mellanox/doca on Linux (Ubuntu 22.04/24.04
-  or RHEL/SLES) with a BlueField DPU or ConnectX NIC. Reads the local
+  or RHEL/SLES) with a BlueField DPU or ConnectX NIC. On the user's DOCA host, reads the local
   install via `pkg-config doca-gpunetio`. Requires an NVIDIA GPU with
   CUDA toolkit (matched to DOCA per the DOCA Compatibility Policy) and
   GPU memory registered via dmabuf (or the legacy nvidia-peermem fallback) for GPUDirect RDMA; some
@@ -36,6 +18,8 @@ compatibility: >
 ---
 
 # DOCA GPUNetIO
+
+> **Host checks.** Commands here that inspect the user's DOCA host (listing or reading `/opt/mellanox/doca`, release files such as `/etc/mlnx-release` or `/etc/nvidia/bf-release`, `/dev/mst`) or reach the BlueField (RShim, SSH, BMC) are for that host. Run them yourself only if your execution environment shows you are on that host (for example a local or SSH session on it); otherwise, without prompting, answer from this skill, give the commands for the user to run, and treat values you can't see as unknown.
 
 ## Examples
 
@@ -49,7 +33,10 @@ compatibility: >
 
 Follow Loading order below. Open the tasks companion for configure /
 build / run. Open the capabilities companion for GPU vs host path
-selection. Do not open every companion file.
+selection.
+Open only the companion the question needs; open both when the question
+spans capabilities and a workflow (for example "is X supported, and how
+do I build it").
 
 **Where to start:** This skill assumes DOCA is already installed,
 the CUDA toolkit is installed and matched to the DOCA install, and
@@ -76,38 +63,30 @@ instance.
   the NIC?"** — worked example: *"persistent kernel on one GPU
   reads packets from a `doca_gpu_eth_rxq` built on top of a
   representor `doca_eth_rxq` and counts them per-flow"*. Answered
-  by the persistent-kernel pattern in
-  ## Capabilities and modes
-  + the GPU-side bring-up workflow in
-  ## configure.
+  by the persistent-kernel pattern in ## Capabilities and modes
+  + the GPU-side bring-up workflow in ## configure.
 - **"Can I run GPUNetIO on this GPU?"** — worked example: *"my
   host has one Ampere card and one Turing card; which one
   supports GPU-initiated networking?"*. Answered by the dual
   capability-discovery rule (DOCA cap-query AND
-  `cudaGetDeviceProperties` against the CUDA device ordinal) in
-  ## Capabilities and modes
-  + the device-enumeration step in
-  ## configure.
+  `cudaGetDeviceProperties` against the CUDA device ordinal) in ## Capabilities and modes
+  + the device-enumeration step in ## configure.
 - **"Why does my GPUNetIO setup fail with
   `DOCA_ERROR_NOT_SUPPORTED` even though doca-eth came up
-  fine?"** — worked example: *"`nvidia_peermem` is not loaded so
-  GPUDirect RDMA is unavailable"*. Answered by the env preconditions
+  fine?"** — worked example: *"dmabuf is unavailable and
+  `nvidia_peermem` is not loaded, so GPUDirect RDMA is unavailable"*. Answered by the env preconditions
   in ## Safety policy
-  + the env checklist in
-  ## configure step 1.
+  + the env checklist in ## configure step 1.
 - **"How do I move data between CUDA-allocated buffers and a DOCA
   queue?"** — worked example: *"use `cudaMalloc` for the receive
-  buffer pool and register it with DOCA via `doca_buf_arr_create_*`
+  buffer pool and register it with DOCA via `doca_buf_arr_create` + `doca_buf_arr_set_target_gpu`
   before starting the context"*. Answered by the CUDA-allocator
-  + DOCA-registration overlay in
-  ## Safety policy
-  + the buffer-prep step in
-  ## configure step 4.
+  + DOCA-registration overlay in ## Safety policy
+  + the buffer-prep step in ## configure step 4.
 - **"Is the GPUNetIO API I'm reading about on my installed DOCA +
   CUDA combination?"** — worked example: *"is the persistent-kernel
   helper available with the CUDA toolkit version I have?"*.
-  Answered by the version-compatibility overlay in
-  ## Version compatibility
+  Answered by the version-compatibility overlay in ## Version compatibility
   which cross-links the canonical detection chain in
   `doca-version/SKILL.md` and adds the
   GPUNetIO-specific *DOCA must match CUDA* overlay.
@@ -115,10 +94,8 @@ instance.
   which layer caused it?"** — worked example: *"`DOCA_ERROR_DRIVER`
   on `doca_gpu_*_create` — is it DOCA, CUDA, or the underlying
   doca-eth queue?"*. Answered by the GPUNetIO overlay on the
-  cross-library taxonomy in
-  ## Error taxonomy
-  + the layered ladder in
-  ## debug that escalates to
+  cross-library taxonomy in ## Error taxonomy
+  + the layered ladder in ## debug that escalates to
   `doca-debug/SKILL.md`.
 
 ## Audience
@@ -162,7 +139,7 @@ work, in any host language plus CUDA. Concretely:
   the GPU-visible RX queue in a long-running loop (the canonical
   GPU Packet Processing shape).
 - Allocating GPU buffers via `cudaMalloc` and registering them
-  with DOCA via the `doca_buf_arr_create_*` family before
+  with DOCA via `doca_buf_arr_create` + `doca_buf_arr_set_*` (e.g. `doca_buf_arr_set_target_gpu`) before
   `doca_ctx_start()`.
 - Checking which GPUNetIO features are supported on the active
   `doca_devinfo` (DOCA cap-query family) AND on the candidate
@@ -235,8 +212,7 @@ contain — and pull requests should not add:
   modification on them via the universal modify-a-sample
   workflow in
   `doca-programming-guide/SKILL.md`,
-  layered with the GPUNetIO-specific overrides in
-  ## modify.
+  layered with the GPUNetIO-specific overrides in ## modify.
 - **Standalone build manifests** (`meson.build`,
   `CMakeLists.txt`, …) parked inside the skill. The agent
   constructs the build manifest *in the user's project

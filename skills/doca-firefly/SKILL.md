@@ -20,11 +20,8 @@ description: >
 metadata:
   author: NVIDIA <doca-feedback@nvidia.com>
   kind: service
-  doca_version: "3.5"
-  tags:
-    - doca
-    - firefly
-    - ptp
+  doca_version: "3.6"
+  tags: "doca, firefly, ptp"
 compatibility: >
   BlueField-Arm-only DOCA service container; pulled from NVIDIA NGC and
   started under the BlueField OS container runtime. Host-side install is
@@ -36,20 +33,33 @@ compatibility: >
 
 # DOCA Firefly Service
 
+> **Host checks.** Commands here that inspect the user's DOCA host (listing or reading `/opt/mellanox/doca`, release files such as `/etc/mlnx-release` or `/etc/nvidia/bf-release`, `/dev/mst`) or reach the BlueField (RShim, SSH, BMC) are for that host. Run them yourself only if the user confirms you are on it; otherwise answer from this skill, give the commands for the user to run, and treat values you can't see as unknown.
+
 ## Examples
 
 - **“Container green but PTP never advances past LISTENING.”**
   — this is in scope. Check role / profile / domain /
   interface before changing host chrony.
-- **“Firefly says synced but the host clock still drifts.”** —
-  wire the BlueField PHC follower; Firefly does not replace
-  host-side chrony / ptp4l bodies.
+- **“Firefly locked, PHC offset ns, but the host clock drifts.”** —
+  Firefly works; this is the host-follower layer. Have the user run
+  `chronyc tracking` / `chronyc sources`: a competing NTP source wins
+  or the follower is not set to the PHC. Chrony / `phc2sys` config
+  bodies stay with upstream docs.
+- **“Fault loop waiting for TX timestamps.”** — OVS `hw-offload` and
+  `tx_port_ts` are missing. Prerequisites: firmware 24.34.1002+,
+  BlueField image 3.9.0+, `REAL_TIME_CLOCK_ENABLE` (enabling it is a
+  power cycle under doca-hardware-safety).
 
 ## Instructions
 
-Follow Loading order below. Open the tasks companion for configure /
-sync / debug. Open the capabilities companion for PTP axes.
-Do not open every companion file.
+Use Loading order below as a suggested reading sequence; the
+on-demand rule here is operative. Open the tasks companion (`TASKS.md`)
+when the question is a configure / run / test / debug procedure.
+Open the capabilities companion (`CAPABILITIES.md`) when the question
+is about the PTP axes, subsystems, version rules, or safety. Open
+only the companion the question needs; when it spans both (e.g.
+*"which profile do I need and how do I verify the lock"*), opening
+both is expected and fine.
 
 > **Subsystem inventory.**
 > DOCA Firefly is NOT just "a PTP daemon." The shipped
@@ -137,13 +147,6 @@ worked example is one instance.
   port”*. Answered by the four-axis configuration table in
   the capabilities companion
   + the PTP-config step in
-  the tasks companion.
-- **“Firefly's container is running but the host's time isn't
-  following — what did I miss?”** — worked example: *“`ptp4l` /
-  Firefly says it's locked but `chronyc tracking` on the host shows
-  drift”*. Answered by the END-TO-END time-sync discipline in
-  the capabilities companion
-  + the host-follower step in
   the tasks companion.
 - **“PTP locks but the offset / jitter is way past spec — what's
   wrong with the path?”** — worked example: *“sync acquired but offset
@@ -303,6 +306,11 @@ and pull requests should not add:
   as production-ready.
 
 ## Loading order
+
+Suggested reading sequence (the on-demand rule under *Where to start*
+is operative). Whatever is opened, the path-selection rule in the
+capabilities companion's Safety policy must be evaluated before any
+deployment action.
 
 1. Read this skill first to confirm the user's question is in
    scope **and** that Firefly is the right answer at all (vs. keeping

@@ -35,7 +35,7 @@ Three cross-cutting rules that apply to *every* pattern above:
   tag verification on decrypt are not optional add-ons. Treating
   AES-GCM like AES-CTR (where there is no tag) or AES-CBC (where
   authentication is a separate HMAC) is the single most common
-  baseline-agent error. If the user wants a non-AEAD AES mode, the
+  error. If the user wants a non-AEAD AES mode, the
   answer is CPU + OpenSSL — not this library.
 - **Discover the version-installed surface, do not assume.** Every
   pattern above gates on `pkg-config --modversion doca-aes-gcm` and
@@ -122,7 +122,7 @@ universally available — the cap query against the active
 `doca_devinfo` is the runtime authority. A response that
 recommends a key size without first naming the cap query — or
 that quotes AES-192 as a per-device-cap-queried option — is the
-baseline-agent failure mode this skill exists to prevent.
+failure mode this skill exists to prevent.
 
 **Capability discovery — the only rule.** Before choosing a key size
 or sizing any plaintext buffer, call the matching
@@ -198,7 +198,7 @@ disambiguate before falling back to the cross-library response.
 
 | Error | AES-GCM context where it shows up | AES-GCM-specific cause |
 | --- | --- | --- |
-| `DOCA_ERROR_BAD_STATE` | Any call after `doca_ctx_stop()` or before `doca_ctx_start()`; task submit before the matching `_set_conf` ran | Lifecycle violation. Walk the call sequence against the lifecycle in `doca-programming-guide CAPABILITIES.md ## Capabilities and modes` (`doca-programming-guide/CAPABILITIES.md#capabilities-and-modes`); confirm the task type the user is submitting was enabled via `doca_aes_gcm_task_*_set_conf` before `doca_ctx_start()`. |
+| `DOCA_ERROR_BAD_STATE` | A lifecycle-restricted call (task alloc / submit) before `doca_ctx_start()` or after `doca_ctx_stop()`; task submit before the matching `_set_conf` ran. Configuration setters such as `doca_aes_gcm_task_*_set_conf` are not in this class — they are required *before* `doca_ctx_start()` | Lifecycle violation. Walk the call sequence against the lifecycle in `doca-programming-guide CAPABILITIES.md ## Capabilities and modes` (`doca-programming-guide/CAPABILITIES.md#capabilities-and-modes`); confirm the task type the user is submitting was enabled via `doca_aes_gcm_task_*_set_conf` before `doca_ctx_start()`. |
 | `DOCA_ERROR_INVALID_VALUE` | `doca_aes_gcm_task_*_alloc_init`; submit time | The configured key size is not in the supported set, OR the plaintext exceeds `doca_aes_gcm_cap_task_encrypt_get_max_buf_size(devinfo)`, OR the auth tag length the user passed does not match the AES-GCM spec. Re-run the matching cap query, then resize or correct the tag length. |
 | `DOCA_ERROR_NOT_SUPPORTED` | `_task_*_set_conf`; submit with an unsupported key type | The task type is not in this device's accelerator, OR the configured key type is not in this device's supported set. Re-run `doca_aes_gcm_cap_task_*_is_supported` / `_is_key_type_supported` against the active `doca_devinfo`; if false, that is the answer — fall back to CPU or change the key type. |
 | `DOCA_ERROR_NOT_PERMITTED` | First task submission | The source mmap does not have `DOCA_ACCESS_FLAG_LOCAL_READ_ONLY` (or a stronger flag that supersedes it), OR the destination mmap is missing `DOCA_ACCESS_FLAG_LOCAL_READ_WRITE`, OR the program lacks the access the user's key-handling layer requires. Re-check the matrix in [`## Safety policy`](#safety-policy). |
@@ -235,7 +235,15 @@ Four primary signals the agent should reach for:
    `doca_aes_gcm_task_decrypt` completions specifically, the
    per-task completion result distinguishes "tag verified, plaintext
    is good" from "tag did NOT verify, plaintext is poisoned". The
-   agent's observability rule: every decrypt completion must be
+   concrete signal is the `doca_error_t` carried on that task's
+   completion: the task lands in the *error* completion callback
+   registered for decrypt tasks (not the success callback), and its
+   status — read with `doca_task_get_status()` on the task; confirm
+   the accessor in the installed `doca_pe.h` — is
+   `DOCA_ERROR_IO_FAILED` or an equivalent device-reported error (see
+   the decrypt-failure row in [`## Error taxonomy`](#error-taxonomy)).
+   `DOCA_SUCCESS` delivered to the success callback means the tag
+   verified. The agent's observability rule: every decrypt completion must be
    inspected for this status before the plaintext is read; treating
    the absence of a system-level error as "success" misses the
    tampered-ciphertext case.
@@ -246,7 +254,9 @@ Four primary signals the agent should reach for:
    `DOCA_ERROR_NOT_SUPPORTED` or `DOCA_ERROR_INVALID_VALUE` the diff
    against this snapshot is the bug.
 4. **Known-vector round-trip.** The cheapest correctness signal is
-   to encrypt + decrypt a small fixed input (a published AES-GCM
+   to run a small fixed input through the direction(s) the context
+   enables (encrypt, decrypt, or both — see
+   [TASKS.md ## test](TASKS.md#test) step 3) (a published AES-GCM
    test vector — NIST GCMVS or RFC 5288 example) with a known key +
    IV + AAD and compare against the published ciphertext + tag (on
    encrypt) and recovered plaintext (on decrypt). If the
@@ -289,6 +299,15 @@ setup:
   as if it were AES-CTR (where there is no tag) or AES-CBC (where
   authentication is a separate HMAC). A response that surfaces only
   the ciphertext path and ignores the tag is wrong by construction.
+- **Never reuse an IV with the same key.** GCM's confidentiality and
+  authentication both fail if two encryptions share a (key, IV) pair: an
+  observer can recover the XOR of the plaintexts and forge tags. Before
+  any bulk or fragmented submission, the agent states how each task gets
+  a unique IV under the current key (for example a per-key message
+  counter encoded into the IV itself; AAD contents do not make an IV
+  unique) and that the key is rotated before that IV space runs out. Retrying a failed *encrypt* must use a fresh IV,
+  not resubmit the same one with different plaintext. The accelerator
+  does not detect reuse; it is the application's invariant.
 - **AAD (additional authenticated data) is authenticated but not
   encrypted.** When the user passes AAD on encrypt, the tag covers
   both the ciphertext and the AAD; on decrypt, the same AAD must be
@@ -345,13 +364,14 @@ operational rules:
 
 **The mmap must stay valid until the AES-GCM context is destroyed.**
 Destroying either the source or destination mmap before
-`doca_ctx_destroy()` is a use-after-free on the library's
+`doca_aes_gcm_destroy()` is a use-after-free on the library's
 bookkeeping; symptoms include `DOCA_ERROR_BAD_STATE` from subsequent
 calls and undefined behavior on outstanding tasks.
 
 **Validate against a known vector BEFORE bulk submission.** A single
 known-vector smoke (one short input with a published key + IV + AAD
-+ ciphertext + tag) catches key-size mis-selection, IV-length
++ ciphertext + tag, run through the direction(s) the context enables)
+catches key-size mis-selection, IV-length
 assumptions, AAD-binding bugs, and tag-length errors before they
 silently corrupt or poison a multi-GiB result.
 

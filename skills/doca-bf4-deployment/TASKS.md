@@ -20,7 +20,9 @@ and the Redfish / PLDM / UEFI standards; this file prescribes the
 *order* and *what to look up where*, not a copy-paste runbook. Every
 MUTATING step (PLDM burn, ISO reflash, power cycle, BMC factory reset)
 loads `doca-hardware-safety/SKILL.md`
-ALONGSIDE.
+ALONGSIDE. If that skill cannot be loaded, fail closed: stop before the
+first mutating step and say why; never apply it without the
+hardware-safety discipline.
 
 ## configure
 
@@ -28,8 +30,10 @@ Preparing to bring up the BlueField-4 and confirming every
 precondition BEFORE any boot, transfer, or burn.
 
 1. **Confirm out-of-band BMC reachability.** The whole flow is driven
-   from the BMC. Confirm BMC SSH works ({bmc-user} / {bmc-password},
-   supplied by the operator — never invented), and that the DPU's OOB
+   from the BMC. Confirm BMC SSH works (**{bmc-user}** /
+   **{bmc-password}**, supplied by the operator — **never invented**;
+   every later BMC SSH, Redfish and `ipmitool` step uses these same
+   operator-supplied values), and that the DPU's OOB
    serial console is reachable via `obmc-console-client`. Without an
    OOB path the bar for proceeding is "stop, establish OOB first" per
    `doca-hardware-safety ## Out-of-band access classes` (`doca-hardware-safety/CAPABILITIES.md#out-of-band-access-classes`).
@@ -38,15 +42,23 @@ precondition BEFORE any boot, transfer, or burn.
    config ISO) from the public NVIDIA download surface, and host it at
    {iso-uri} on your own HTTP/HTTPS server. For a remote HTTPS source
    used by Redfish Virtual Media, confirm the BMC can reach it and
-   trusts its certificate. If trust cannot be verified, stop before
-   transfer; do not improvise certificate-install commands.
+   trusts its certificate. Verify it from the BMC side, read-only: the
+   BMC's Redfish certificate inventory (CertificateService /
+   the Virtual Media certificate collection, where the installed BMC
+   firmware exposes one) must list the CA that signed the server's
+   certificate. If that cannot be shown, or the BMC exposes no such
+   inventory, stop before transfer and use local hosting or UEFI HTTP
+   Boot from a server the BMC already trusts; do not improvise
+   certificate-install commands.
 3. **Pick the install method.** Per the install-method table in
    [`CAPABILITIES.md ## Capabilities and modes`](CAPABILITIES.md#capabilities-and-modes):
    UEFI HTTP Boot (no DHCP/TFTP needed), PXE Boot (when you already
    have DHCP+TFTP or need a custom `bf.cfg`), Redfish Virtual Media
    (fully out-of-band; needs Virtual Media support in the installed
    BMC firmware), or the DOCA Management Service install path (DOCA
-   3.5+, ISO and/or PLDM through the DPU BMC). For Virtual Media,
+   3.5+, ISO and/or PLDM through the DPU BMC; its run steps live in
+   `doca-dms/SKILL.md`, so hand over there for `run` and come back for
+   `### post-install`). For Virtual Media,
    confirm support from the BMC's Redfish inventory first; if it
    cannot be confirmed, choose UEFI HTTP Boot or PXE when one fits,
    and if Virtual Media is mandatory, stop and escalate rather than
@@ -94,8 +106,8 @@ not built here.
   `doca-container-deployment/SKILL.md`
   to deploy it.
 - If the user is asking how to assemble the bundle ISO or the
-  firmware `.fwpkg` themselves, that is NVIDIA-internal release
-  engineering — out of scope. The operator downloads the published
+  firmware `.fwpkg` themselves, that is part of NVIDIA's release
+  process — out of scope. The operator downloads the published
   artifacts from the public NVIDIA download surface.
 - The H2 stays so the verb order is intact; the answer is *there is no
   build step in platform bring-up — you download published artifacts
@@ -141,15 +153,19 @@ The bundle-ISO methods and the Grace-Ubuntu path are alternative OS
 targets selected in [`## configure`](#configure); run one OS-install
 path. The PLDM firmware-update branch may accompany either when the
 release notes require it.
-Before **each** mutating upload, attach, burn, reset, or power cycle,
-show that exact action and blast radius and obtain confirmation for
-that specific action. After confirmation, resume only the sub-step
-that triggered the gate; one confirmation never authorizes later
-mutations.
+**Confirmation gate (one reusable gate for every mutating step in the
+sub-anchors below).** Before **each** mutating upload, attach, burn,
+reset, or power cycle, show that exact action and blast radius and
+obtain confirmation for that specific action. After confirmation,
+resume only the sub-step that triggered the gate; one confirmation
+never authorizes later mutations.
 
 ### method-a-uefi-http-boot
 
 OS install without PXE / DHCP / TFTP.
+
+**Confirmation gate:** every mutating step in this flow passes the
+confirmation gate defined at the top of [`## run`](#run).
 
 1. Host the bundle ISO at {iso-uri} on your HTTP server.
 2. Reach the DPU OOB console via BMC SSH + `obmc-console-client`.
@@ -164,6 +180,9 @@ OS install without PXE / DHCP / TFTP.
 
 Use when you already have PXE infrastructure or need a custom `bf.cfg`.
 
+**Confirmation gate:** every mutating step in this flow passes the
+confirmation gate defined at the top of [`## run`](#run).
+
 1. Stand up / confirm a PXE server: DHCP + TFTP + the ISO.
 2. Reach the DPU OOB console via BMC SSH + `obmc-console-client`.
 3. In Boot Manager, set next boot to the OOB IPv4 net device.
@@ -176,6 +195,9 @@ Use when you already have PXE infrastructure or need a custom `bf.cfg`.
 Fully out-of-band; needs Virtual Media support in the installed BMC
 firmware. No physical access.
 
+**Confirmation gate:** every mutating step in this flow passes the
+confirmation gate defined at the top of [`## run`](#run).
+
 1. If uploading to local BMC eMMC, confirm the payload fits the BMC
    storage; otherwise stop and use remote hosting. Then show the
    exact upload and blast radius, obtain confirmation for
@@ -183,7 +205,8 @@ firmware. No physical access.
 2. Attach it via Redfish VirtualMedia; Grace then sees USB
    mass-storage devices. Confirm the media reports `"Inserted": true`.
 3. Set BootSourceOverride to USB (Once / UEFI).
-4. Reset Grace; monitor via `obmc-console-client`.
+4. Show the reset and its blast radius, obtain confirmation for this
+   reset, then reset Grace; monitor via `obmc-console-client`.
 5. Do [`### post-install`](#post-install), and **detach the media**
    when done.
 
@@ -192,6 +215,9 @@ firmware. No physical access.
 Update the BMC, NIC firmware and the other platform components the
 PLDM package lists, via PLDM over Redfish. Every
 step here is MUTATING — `doca-hardware-safety` is loaded ALONGSIDE.
+
+**Confirmation gate:** every mutating step in this flow passes the
+confirmation gate defined at the top of [`## run`](#run).
 
 1. **NIC firmware from the host (only when explicitly required).**
    Use the host-side `flint` path only when the public release notes
@@ -208,7 +234,8 @@ step here is MUTATING — `doca-hardware-safety` is loaded ALONGSIDE.
    retry/timeout guidance when present. Otherwise, classify it as
    stalled when `TaskState`, `PercentComplete`, and `Messages` are
    unchanged across two consecutive observations at an
-   operator-approved polling interval; approval means an explicit
+   operator-approved polling interval, then stop polling and
+   escalate; approval means an explicit
    interval value for this Task. Those are the only two
    observations permitted. If no interval is approved, do not poll:
    stop with `confirmation_required`, ask the operator to approve an
@@ -230,6 +257,9 @@ step here is MUTATING — `doca-hardware-safety` is loaded ALONGSIDE.
 
 Install a Grace Ubuntu image (optionally seeded by cloud-init) via
 Redfish Virtual Media.
+
+**Confirmation gate:** every mutating step in this flow passes the
+confirmation gate defined at the top of [`## run`](#run).
 
 1. **Prepare the cloud-init seed (optional).** Build the seed as an
    ISO with volume label `CIDATA`.
@@ -302,7 +332,9 @@ apply only when those paths were performed.
 6. **Capture the bring-up snapshot.** Record which method was used,
    the install build string, the per-component firmware versions, and
    the OOB-console / Task evidence — the artifact that lets a later
-   debug session skip rediscovery and is the rollback baseline.
+   debug session skip rediscovery and is the rollback baseline. Redact
+   BMC credentials, tokens and cloud-init secrets (passwords, keys)
+   from the captured Task / console evidence before saving or sharing.
 
 If any check fails, drop to [`## debug`](#debug) at the matching
 layer; do not declare the bring-up complete on a single green signal.
@@ -366,7 +398,15 @@ evidence-backed, non-mutating correction: the exact failed observed
 value must map to an explicit read-only/configuration remedy written
 in that same numbered layer above; no inferred or cross-layer remedy
 qualifies. Then re-run
-[`## test`](#test).
+[`## test`](#test). **Mutating layer remedies.** Some layer remedies
+change BMC state — the boot-loop layer's media detach and boot-override
+clear, a Virtual Media re-attach, a re-pointed boot URI. These are
+allowed as that single correction only when they are the remedy
+written in the failing layer, and only after the exact action and
+blast radius are shown and confirmed per the [`## run`](#run)
+per-action gate and the `doca-hardware-safety` discipline; they
+consume the one correction. Re-burns, reflashes and factory resets are
+never a debug-loop correction.
 If the same layer remains non-green, STOP and escalate with the bring-up
 snapshot, Task resource and `Messages`, `pldmtool` output, and OOB-console
 capture. Do not start another sweep or improvise a mutating recovery.
@@ -374,7 +414,12 @@ The activation-layer power cycle is a separately confirmed mutating
 recovery, does not consume this non-mutating correction, and resumes at
 `## test` rather than continuing the debug sweep. If that single
 post-action test is not green, stop and escalate; do not re-enter
-debug or request another power cycle.
+debug or request another power cycle. **Whole-cycle cap:** per
+bring-up attempt the test ↔ debug cycle runs at most twice (the first
+`## test`, plus one re-test after the single correction or the single
+activation action). A `## modify` re-walk starts a new attempt only
+when the operator introduces a new input (a different ISO, `.fwpkg`,
+seed or method); re-running the same inputs is not a new attempt.
 
 ## Deferred task verbs
 
